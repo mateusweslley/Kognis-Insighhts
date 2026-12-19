@@ -131,9 +131,13 @@ function setup(questionRows: unknown[], responseRows: unknown[], options: {
   const surveysQuery = queryResult(surveyRows, { onPage: options.surveyPage });
   const questionQuery = queryResult(questionRows, { onPage: options.questionPage });
   const responseQuery = queryResult(responseRows, { onPage: options.responsePage });
+  const campaignsQuery = queryResult([]);
+  const claimsQuery = queryResult([]);
   const from = vi.fn((table: string) => table === "surveys"
     ? surveysQuery
-    : table === "survey_questions" ? questionQuery : responseQuery);
+    : table === "survey_questions" ? questionQuery
+    : table === "campaigns" ? campaignsQuery
+    : table === "campaign_claims" ? claimsQuery : responseQuery);
   createClientMock.mockReturnValue({ from });
   requireCurrentCompanyMock.mockResolvedValue({ id: "company-owned" });
   return { from, surveysQuery, questionQuery, responseQuery };
@@ -162,7 +166,7 @@ describe("server dashboard KPI source", () => {
     expect(result.surveys).toEqual({ status: "success", data: [] });
     expect(result.questions).toEqual({ status: "success", data: [] });
     expect(result.responses).toEqual({ status: "success", data: [] });
-    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledTimes(2);
     expect(surveysQuery.limit).toHaveBeenCalledTimes(1);
     expect(result.primaryQuestionConfiguration.status).toBe("success");
   });

@@ -4,6 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import type { SurveyResponse } from "@/types/response";
 import type { Survey } from "@/types/survey";
 import type { SurveyQuestion } from "@/types/survey-question";
+import type {
+  DashboardCouponCampaignInput,
+  DashboardCouponClaimInput,
+} from "@/lib/metrics/dashboard-insights";
 
 const PAGE_SIZE = 500;
 const SURVEY_ID_BATCH_SIZE = 100;
@@ -25,6 +29,8 @@ export type DashboardKpiSourceData = {
   questions: SourceRead<SurveyQuestion[]>;
   responses: SourceRead<SurveyResponse[]>;
   primaryQuestionConfiguration: SourceRead<ReadonlyMap<string, string | null>>;
+  couponCampaigns: SourceRead<DashboardCouponCampaignInput[]>;
+  couponClaims: SourceRead<DashboardCouponClaimInput[]>;
 };
 
 type PageResult = {
@@ -64,6 +70,8 @@ export async function loadCurrentDashboardKpiSourceData(
       questions: { status: "error", message: "Perguntas não consultadas: empresa indisponível." },
       responses: { status: "error", message: "Respostas não consultadas: empresa indisponível." },
       primaryQuestionConfiguration: { status: "error", message: "Configuração indisponível: empresa não carregada." },
+      couponCampaigns: { status: "error", message: "Campanhas não consultadas: empresa indisponível." },
+      couponClaims: { status: "error", message: "Cupons não consultados: empresa indisponível." },
     };
   }
 
@@ -106,6 +114,8 @@ export async function loadCurrentDashboardKpiSourceData(
     }
   }
 
+  const couponData = await loadCouponData(supabase, company.id);
+
   if (sourceSurveys.length === 0) {
     return {
       asOf,
@@ -116,6 +126,8 @@ export async function loadCurrentDashboardKpiSourceData(
       primaryQuestionConfiguration: configuredColumnMissing
         ? { status: "error", message: "A coluna primary_question_id não está disponível; verifique a migration 014." }
         : { status: "success", data: primaryQuestionIdBySurvey },
+      couponCampaigns: couponData.campaigns,
+      couponClaims: couponData.claims,
     };
   }
 
@@ -166,6 +178,8 @@ export async function loadCurrentDashboardKpiSourceData(
     questions,
     responses,
     primaryQuestionConfiguration: configurationState,
+    couponCampaigns: couponData.campaigns,
+    couponClaims: couponData.claims,
   };
 }
 
@@ -206,6 +220,8 @@ function surveyReadFailure(
     questions: { status: "error", message: "Perguntas não consultadas: falha ao carregar pesquisas." },
     responses: { status: "error", message: "Respostas não consultadas: falha ao carregar pesquisas." },
     primaryQuestionConfiguration: { status: "error", message: configurationMessage },
+    couponCampaigns: { status: "error", message: "Campanhas não consultadas: falha ao carregar pesquisas." },
+    couponClaims: { status: "error", message: "Cupons não consultados: falha ao carregar pesquisas." },
   };
 }
 
@@ -235,7 +251,96 @@ export function toDashboardKpisInput(
     questionsError: source.questions.status === "error",
     responsesError: source.responses.status === "error",
     primaryQuestionConfigError: source.primaryQuestionConfiguration.status === "error",
+    couponCampaigns: source.couponCampaigns.status === "success" ? source.couponCampaigns.data : [],
+    couponClaims: source.couponClaims.status === "success" ? source.couponClaims.data : [],
+    couponsError: source.couponCampaigns.status === "error" || source.couponClaims.status === "error",
   };
+}
+
+async function loadCouponData(
+  supabase: ReturnType<typeof createClient>,
+  companyId: string,
+): Promise<{
+  campaigns: SourceRead<DashboardCouponCampaignInput[]>;
+  claims: SourceRead<DashboardCouponClaimInput[]>;
+}> {
+  const campaignResult = await fetchCampaignPages(supabase, companyId);
+  if (campaignResult.error) {
+    return {
+      campaigns: { status: "error", message: campaignResult.error },
+      claims: { status: "error", message: "Cupons não consultados: falha ao carregar campanhas." },
+    };
+  }
+  const campaigns = (campaignResult.rows as Array<Record<string, unknown>>).map((campaign) => ({
+    id: String(campaign.id),
+    status: String(campaign.status),
+    maxClaimsTotal: typeof campaign.max_claims_total === "number" ? campaign.max_claims_total : null,
+  }));
+  if (campaigns.length === 0) {
+    return {
+      campaigns: { status: "success", data: [] },
+      claims: { status: "success", data: [] },
+    };
+  }
+  const claimResults = await Promise.all(
+    chunk(campaigns.map(({ id }) => id), SURVEY_ID_BATCH_SIZE)
+      .map((campaignIds) => fetchClaimPages(supabase, campaignIds)),
+  );
+  const failure = claimResults.find((result) => result.error !== null);
+  if (failure) {
+    return {
+      campaigns: { status: "success", data: campaigns },
+      claims: { status: "error", message: failure.error! },
+    };
+  }
+  const claims = claimResults.flatMap((result) => result.rows as Array<Record<string, unknown>>).map((claim) => ({
+    campaignId: String(claim.campaign_id),
+    status: String(claim.status),
+    issuedAt: String(claim.issued_at),
+    redeemedAt: typeof claim.redeemed_at === "string" ? claim.redeemed_at : null,
+  }));
+  return {
+    campaigns: { status: "success", data: campaigns },
+    claims: { status: "success", data: claims },
+  };
+}
+
+async function fetchCampaignPages(
+  supabase: ReturnType<typeof createClient>,
+  companyId: string,
+): Promise<PageResult> {
+  return fetchAllPages(async (cursor, pageSize) => {
+    let query = supabase
+      .from("campaigns")
+      .select("id,status,max_claims_total", { count: "exact" })
+      .eq("company_id", companyId)
+      .order("id", { ascending: true });
+    if (typeof cursor === "string") query = query.gt("id", cursor);
+    const { data, error, count } = await query.limit(pageSize);
+    return { data, error, count };
+  }, (row) => {
+    const id = (row as { id?: unknown }).id;
+    return typeof id === "string" ? id : null;
+  }, "campanhas");
+}
+
+async function fetchClaimPages(
+  supabase: ReturnType<typeof createClient>,
+  campaignIds: string[],
+): Promise<PageResult> {
+  return fetchAllPages(async (cursor, pageSize) => {
+    let query = supabase
+      .from("campaign_claims")
+      .select("id,campaign_id,status,issued_at,redeemed_at", { count: "exact" })
+      .in("campaign_id", campaignIds)
+      .order("id", { ascending: true });
+    if (typeof cursor === "string") query = query.gt("id", cursor);
+    const { data, error, count } = await query.limit(pageSize);
+    return { data, error, count };
+  }, (row) => {
+    const id = (row as { id?: unknown }).id;
+    return typeof id === "string" ? id : null;
+  }, "cupons");
 }
 
 async function fetchQuestionPages(

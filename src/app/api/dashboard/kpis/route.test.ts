@@ -42,6 +42,8 @@ function source(primaryQuestionId: string | null): DashboardKpiSourceData {
       ],
     },
     primaryQuestionConfiguration: { status: "success", data: new Map([["survey-1", primaryQuestionId]]) },
+    couponCampaigns: { status: "success", data: [] },
+    couponClaims: { status: "success", data: [] },
   };
 }
 
