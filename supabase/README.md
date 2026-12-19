@@ -22,13 +22,16 @@ Execute os scripts numerados uma única vez, na ordem indicada:
 | 012 | `012_submission_validation.sql` | Restringe a RPC de submissão, troca os índices de idempotência e cria trigger antes da exclusão de pesquisa. Depende das tabelas e RPC das etapas 002–004, 009 e 011. Índices únicos podem falhar caso os dados existentes violem a nova unicidade. |
 | 013 | `013_public_survey_grants.sql` | Concede `SELECT` para `anon` em `surveys` e `survey_questions`. Depende das tabelas e das policies públicas definidas nas etapas 002 e 003. Não remove grants antigos nem altera policies. |
 | 014 | `014_primary_survey_question.sql` | Adiciona a configuração opcional da pergunta principal em `surveys`; usa FK composta para vincular pergunta e pesquisa e triggers para exigir tipo `rating`, impedir reclassificação e limpar a configuração ao excluir a pergunta. Depende de `surveys`, `survey_questions` e do tipo `rating` disponibilizado na etapa 008. |
-| 015 | `015_sec02_responses_least_privilege.sql` | Restringe os privilégios diretos em `responses`, mantém `SELECT` para `authenticated`, remove a policy de INSERT público e preserva a submissão pelo RPC. Depende de `responses`, da policy criada em 004 e da RPC criada/validada em 011–012. Deve ser a última etapa desta sequência. Foi informada como aplicada e validada no DEV; não a reaplique nesse ambiente. |
+| 015 | `015_sec02_responses_least_privilege.sql` | Restringe os privilégios diretos em `responses`, mantém `SELECT` para `authenticated`, remove a policy de INSERT público e preserva a submissão pelo RPC. Depende de `responses`, da policy criada em 004 e da RPC criada/validada em 011–012. Foi informada como aplicada e validada no DEV; não a reaplique nesse ambiente. |
+| 016 | `016_submission_rate_limit.sql` | Adiciona anti-flooding na RPC pública preservando a implementação validada como função interna sem EXECUTE para clientes. Depende de 011–015 e da confirmação de que a RPC vigente é a implementação validada. **Não aplicar automaticamente no merge/deploy**; exige revisão/aprovação separada de banco, janela controlada e validação pós-aplicação. |
 
 ## Testes SQL
 
 `tests/2026_submission_validation.test.sql` é um teste de aceitação pgTAP para a etapa 012, não uma etapa de instalação. O nome do arquivo de teste não demonstra a existência de uma migration anterior chamada `2026_submission_validation.sql`. O teste espera pgTAP já disponível, insere dados em `auth.users` e nas tabelas da aplicação e executa asserções dentro de uma transação com rollback. Execute apenas em banco de teste descartável e após preparar as dependências da suíte; não foi executado nesta tarefa.
 
 `tests/2026_primary_survey_question.test.sql` verifica a configuração explícita, o pertencimento à mesma pesquisa, o tipo permitido, remoção e exclusão da pergunta. Execute apenas em banco de teste descartável após aplicar 001–014; o teste não faz parte das etapas de instalação.
+
+`tests/2026_submission_rate_limit.test.sql` verifica limites por dispositivo/pesquisa, retry idempotente e ausência de acesso direto dos clientes à tabela de tentativas e à função interna. Execute apenas em banco de teste descartável após aplicar 001–016; o teste não faz parte das etapas de instalação.
 
 ## Pré-requisitos e lacunas
 
