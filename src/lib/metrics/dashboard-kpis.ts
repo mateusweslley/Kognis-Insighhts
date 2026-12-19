@@ -8,6 +8,12 @@ import {
 import type { SurveyResponse } from "@/types/response";
 import type { SurveyQuestion } from "@/types/survey-question";
 import type { SurveyStatus } from "@/types/survey";
+import {
+  calculateDashboardInsights,
+  type DashboardCouponCampaignInput,
+  type DashboardCouponClaimInput,
+  type DashboardInsights,
+} from "@/lib/metrics/dashboard-insights";
 
 export type DashboardPeriodDays = 7 | 30 | 90;
 
@@ -30,11 +36,13 @@ export type DashboardKpiComparison =
 export type DashboardPeriodKpis = {
   start: string;
   end: string;
+  /** Total de respostas recebidas pela empresa no período, todas as pesquisas. */
   responsesReceived: DashboardKpiValue;
   averageRating: DashboardKpiValue;
   positivePercent: DashboardKpiValue;
   validRatingCount: number | null;
   health: DashboardHealthState;
+  insights: DashboardInsights;
 };
 
 export type DashboardHealthState =
@@ -44,8 +52,9 @@ export type DashboardHealthState =
   | { status: "classified"; label: Exclude<ConsolidatedRatingHealth, "Aguardando dados" | "Aguardando mais respostas">; sampleSize: number };
 
 export type DashboardKpisInput = {
-  periodDays: DashboardPeriodDays;
-  /** Instante único de referência, em formato aceito por Date. Todos os limites são UTC. */
+  periodDays?: DashboardPeriodDays;
+  /** Intervalo local já resolvido [start,end). Tem prioridade sobre periodDays. */
+  range?: { start: string; end: string };
   asOf: string | Date;
   surveys: Array<{ id: string; status: SurveyStatus }>;
   /** Só informe IDs selecionados explicitamente como principais pelo produto. */
@@ -59,6 +68,9 @@ export type DashboardKpisInput = {
   questionsError?: boolean;
   surveysError?: boolean;
   primaryQuestionConfigError?: boolean;
+  couponCampaigns?: DashboardCouponCampaignInput[];
+  couponClaims?: DashboardCouponClaimInput[];
+  couponsError?: boolean;
 };
 
 export type DashboardKpis = {
@@ -80,10 +92,12 @@ export function calculateDashboardKpis(input: DashboardKpisInput): DashboardKpis
     throw new RangeError("asOf must be a valid date");
   }
 
-  const end = reference.getTime();
-  const duration = input.periodDays * DAY_MS;
-  const current = calculatePeriod(input, end - duration, end);
-  const previous = calculatePeriod(input, end - 2 * duration, end - duration);
+  const rangeEnd = input.range ? Date.parse(input.range.end) : reference.getTime();
+  const rangeStart = input.range ? Date.parse(input.range.start) : rangeEnd - (input.periodDays ?? 30) * DAY_MS;
+  if (!Number.isFinite(rangeStart) || !Number.isFinite(rangeEnd) || rangeEnd <= rangeStart) throw new RangeError("range must be valid");
+  const duration = rangeEnd - rangeStart;
+  const current = calculatePeriod(input, rangeStart, rangeEnd);
+  const previous = calculatePeriod(input, rangeStart - duration, rangeStart);
 
   return {
     current,
@@ -114,6 +128,26 @@ export function compareDashboardKpi(
   };
 }
 
+function insightsForPeriod(
+  input: DashboardKpisInput,
+  startMs: number,
+  endMs: number,
+  hasCompatiblePrimary: boolean,
+  error = false,
+): DashboardInsights {
+  return calculateDashboardInsights({
+    startMs,
+    endMs,
+    datasets: input.datasets,
+    primaryQuestionIdBySurvey: input.primaryQuestionIdBySurvey,
+    hasCompatiblePrimary,
+    error,
+    couponCampaigns: input.couponCampaigns,
+    couponClaims: input.couponClaims,
+    couponsError: input.couponsError,
+  });
+}
+
 function calculatePeriod(
   input: DashboardKpisInput,
   startMs: number,
@@ -131,6 +165,7 @@ function calculatePeriod(
       positivePercent: { status: "error" },
       validRatingCount: null,
       health: { status: "error" },
+      insights: insightsForPeriod(input, startMs, endMs, false, true),
     };
   }
 
@@ -188,6 +223,7 @@ function calculatePeriod(
       positivePercent: { status: "error" },
       validRatingCount: null,
       health: { status: "error" },
+      insights: insightsForPeriod(input, startMs, endMs, hasCompatiblePrimary, true),
     };
   }
 
@@ -203,6 +239,7 @@ function calculatePeriod(
       positivePercent: { status: "no_data", reason },
       validRatingCount: null,
       health: { status: "no_data", label: "Aguardando dados" },
+      insights: insightsForPeriod(input, startMs, endMs, false),
     };
   }
 
@@ -216,6 +253,7 @@ function calculatePeriod(
       positivePercent: { status: "no_data", reason: "no_valid_ratings" },
       validRatingCount: 0,
       health: { status: "insufficient_sample", label: "Aguardando mais respostas", sampleSize: 0 },
+      insights: insightsForPeriod(input, startMs, endMs, true),
     };
   }
 
@@ -243,5 +281,6 @@ function calculatePeriod(
     positivePercent: { status: "value", value: ratingMetrics.positivePercent! },
     validRatingCount: ratingMetrics.validRatingCount,
     health,
+    insights: insightsForPeriod(input, startMs, endMs, true),
   };
 }

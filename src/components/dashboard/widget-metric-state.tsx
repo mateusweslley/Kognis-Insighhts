@@ -87,6 +87,7 @@ function emptyData() {
     timestamps: [],
     totalResponses: 0,
     valuesByQuestion: new Map<string, Array<string | number>>(),
+    entriesByQuestion: new Map(),
     topicByQuestion: new Map<string, string | null>(),
     legacyRatings: [],
   };

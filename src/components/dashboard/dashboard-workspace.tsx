@@ -85,17 +85,11 @@ export function DashboardWorkspace({
     selectedId !== OVERVIEW_ID ? dashboards?.find((d) => d.id === selectedId) ?? null : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-text-primary">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Sua central de inteligência a partir dos dados das pesquisas.
-          </p>
-        </div>
-        <Button onClick={() => setIsCreating(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo dashboard
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold tracking-tight text-text-primary">Dashboard</h1>
+        <Button variant="ghost" size="sm" onClick={() => setIsCreating(true)}>
+          <Plus className="mr-1 h-4 w-4" /> Novo dashboard
         </Button>
       </div>
 
@@ -111,7 +105,7 @@ export function DashboardWorkspace({
             <Select
               value={selectedId}
               onChange={(event) => setSelectedId(event.target.value)}
-              className="w-full sm:max-w-xs"
+              className="h-9 w-full text-sm sm:max-w-[240px]"
               aria-label="Selecionar dashboard"
             >
               <option value={OVERVIEW_ID}>Visão geral</option>
@@ -124,6 +118,11 @@ export function DashboardWorkspace({
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
           </div>
 
+          {selectedDashboard ? (
+            <DashboardCanvas dashboardId={selectedDashboard.id} companyId={companyId} />
+          ) : (
+            <DashboardOverview surveys={surveys} totalCampaigns={totalCampaigns} error={overviewError} />
+          )}
           {isCreating ? (
             <CreateDashboardCard
               name={name}
@@ -139,16 +138,6 @@ export function DashboardWorkspace({
               onCreate={handleCreate}
             />
           ) : null}
-
-          {selectedDashboard ? (
-            <DashboardCanvas dashboardId={selectedDashboard.id} companyId={companyId} />
-          ) : (
-            <DashboardOverview
-              surveys={surveys}
-              totalCampaigns={totalCampaigns}
-              error={overviewError}
-            />
-          )}
         </>
       )}
     </div>

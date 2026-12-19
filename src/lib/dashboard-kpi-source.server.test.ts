@@ -131,9 +131,13 @@ function setup(questionRows: unknown[], responseRows: unknown[], options: {
   const surveysQuery = queryResult(surveyRows, { onPage: options.surveyPage });
   const questionQuery = queryResult(questionRows, { onPage: options.questionPage });
   const responseQuery = queryResult(responseRows, { onPage: options.responsePage });
+  const campaignsQuery = queryResult([]);
+  const claimsQuery = queryResult([]);
   const from = vi.fn((table: string) => table === "surveys"
     ? surveysQuery
-    : table === "survey_questions" ? questionQuery : responseQuery);
+    : table === "survey_questions" ? questionQuery
+    : table === "campaigns" ? campaignsQuery
+    : table === "campaign_claims" ? claimsQuery : responseQuery);
   createClientMock.mockReturnValue({ from });
   requireCurrentCompanyMock.mockResolvedValue({ id: "company-owned" });
   return { from, surveysQuery, questionQuery, responseQuery };
@@ -162,7 +166,7 @@ describe("server dashboard KPI source", () => {
     expect(result.surveys).toEqual({ status: "success", data: [] });
     expect(result.questions).toEqual({ status: "success", data: [] });
     expect(result.responses).toEqual({ status: "success", data: [] });
-    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledTimes(2);
     expect(surveysQuery.limit).toHaveBeenCalledTimes(1);
     expect(result.primaryQuestionConfiguration.status).toBe("success");
   });
@@ -344,7 +348,7 @@ describe("server dashboard KPI source", () => {
     expect(surveysQuery.limit).toHaveBeenCalledTimes(2);
   });
 
-  it("scopes reads to the authenticated company's surveys and the exact 180-day half-open window", async () => {
+  it("scopes reads to the authenticated company's surveys and the selected period plus comparison half-open window", async () => {
     const { from, surveysQuery, questionQuery, responseQuery } = setup([question("question-owned")], []);
     const result = await loadCurrentDashboardKpiSourceData(asOf);
 
@@ -353,8 +357,8 @@ describe("server dashboard KPI source", () => {
     expect(from).toHaveBeenCalledWith("survey_questions");
     expect(from).toHaveBeenCalledWith("responses");
     expect(responseQuery.in).toHaveBeenCalledWith("survey_id", [survey.id]);
-    expect(responseQuery.gte).toHaveBeenCalledWith("created_at", "2026-04-21T12:00:00.000Z");
-    expect(responseQuery.lt).toHaveBeenCalledWith("created_at", asOf.toISOString());
+    expect(responseQuery.gte).toHaveBeenCalledWith("created_at", "2026-08-20T03:00:00.000Z");
+    expect(responseQuery.lt).toHaveBeenCalledWith("created_at", "2026-10-19T03:00:00.000Z");
     expect(result.asOf).toBe(asOf.toISOString());
   });
 

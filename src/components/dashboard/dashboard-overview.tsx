@@ -2,10 +2,9 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { DashboardKpiPanel } from "@/components/dashboard/dashboard-kpi-panel";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Survey, SurveyStatus } from "@/types/survey";
+import type { Survey } from "@/types/survey";
 import { surveyStatusLabels } from "@/types/survey";
 
 type DashboardOverviewProps = {
@@ -16,21 +15,15 @@ type DashboardOverviewProps = {
 
 export function DashboardOverview({
   surveys,
-  totalCampaigns = 0,
+  totalCampaigns: _totalCampaigns = 0,
   error,
 }: DashboardOverviewProps) {
   const totalSurveys = surveys.length;
-  const draftSurveys = countSurveysByStatus(surveys, "draft");
-  const archivedSurveys = countSurveysByStatus(surveys, "archived");
   const latestSurveys = surveys.slice(0, 3);
 
   if (totalSurveys === 0) {
     return (
-      <div className="space-y-7">
-        <PageHeader
-          title="Visão geral"
-          description="Acompanhe os principais sinais das pesquisas e campanhas da sua marca."
-        />
+      <div className="space-y-5">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         <DashboardKpiPanel />
         <EmptyState
@@ -44,27 +37,10 @@ export function DashboardOverview({
   }
 
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="Visão geral"
-        description="Você já possui pesquisas cadastradas. As métricas aparecerão quando consumidores começarem a responder."
-        actions={
-          <Button asChild className="w-full sm:w-auto">
-            <Link href="/pesquisas">Ver pesquisas</Link>
-          </Button>
-        }
-      />
-
+    <div className="space-y-5">
       {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-
       <DashboardKpiPanel />
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard title="Total de pesquisas" value={totalSurveys} />
-        <SummaryCard title="Total de campanhas" value={totalCampaigns} />
-        <SummaryCard title="Em rascunho" value={draftSurveys} />
-        <SummaryCard title="Encerradas" value={archivedSurveys} />
-      </div>
+      <div className="flex justify-end"><Button asChild variant="ghost" size="sm"><Link href="/pesquisas">Ver pesquisas</Link></Button></div>
 
       <Card>
         <CardHeader>
@@ -96,27 +72,12 @@ export function DashboardOverview({
   );
 }
 
-function SummaryCard({ title, value }: { title: string; value: number }) {
-  return (
-    <Card>
-      <CardContent className="p-5">
-        <p className="text-sm text-muted-foreground">{title}</p>
-        <p className="mt-3 text-3xl font-semibold text-text-primary">{value}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
 function ErrorMessage({ children }: { children: string }) {
   return (
     <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
       {children}
     </p>
   );
-}
-
-function countSurveysByStatus(surveys: Survey[], status: SurveyStatus) {
-  return surveys.filter((survey) => survey.status === status).length;
 }
 
 function formatDate(date: string) {

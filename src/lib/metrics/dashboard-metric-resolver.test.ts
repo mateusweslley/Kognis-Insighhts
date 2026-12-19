@@ -268,3 +268,14 @@ describe("resolveMetric", () => {
     expect(data.totalResponses).toBe(0);
   });
 });
+
+describe("expanded analysis catalog",()=>{
+ it("resolves balance, text and contact coverage without exposing contact values",()=>{
+  const questions=[makeQuestion({id:"rating",type:"rating"}),makeQuestion({id:"comment",type:"long_text"}),makeQuestion({id:"email",type:"email"})];
+  const responses:SurveyResponse[]=[1,2].map(i=>({id:`x${i}`,survey_id:"s1",created_at:`2026-12-1${i}T12:00:00Z`,answers:{mode:"dynamic",answers:{rating:i===1?5:1,comment:i===1?"Comida ótima":"Espera longa",...(i===1?{email:"a@b.com"}:{})}}}));
+  const data=extractResponseData(responses,questions);
+  expect(resolveMetric(makeWidget({metric:"balance",question_id:"rating"}),data,questions)).toMatchObject({kind:"kpi",value:0,sampleSize:2});
+  expect(resolveMetric(makeWidget({metric:"recent_comments",question_id:"comment",visualization:"table"}),data,questions)).toMatchObject({kind:"comments",sampleSize:2});
+  expect(resolveMetric(makeWidget({metric:"contact_coverage",question_id:"email"}),data,questions)).toMatchObject({kind:"kpi",value:50});
+ });
+});

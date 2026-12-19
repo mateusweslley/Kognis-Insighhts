@@ -26,39 +26,30 @@ function question(type: SurveyQuestion["type"]): SurveyQuestion {
 }
 
 describe("getAvailableMetricsForQuestion", () => {
-  it("rating oferece average, distribution, trend", () => {
-    expect(getAvailableMetricsForQuestion(question("rating"))).toEqual([
-      "average",
-      "distribution",
-      "trend",
-    ]);
+  it("rating oferece análises recomendadas e avançadas", () => {
+    expect(getAvailableMetricsForQuestion(question("rating"))).toContain("balance");
+    expect(getAvailableMetricsForQuestion(question("rating"))).toContain("average_trend");
   });
 
-  it("rating_10 oferece average, distribution, trend", () => {
-    expect(getAvailableMetricsForQuestion(question("rating_10"))).toEqual([
-      "average",
-      "distribution",
-      "trend",
-    ]);
+  it("rating_10 oferece NPS e faixas", () => {
+    expect(getAvailableMetricsForQuestion(question("rating_10"))).toEqual(expect.arrayContaining(["nps","promoters_percent","detractors_percent"]));
   });
 
-  it("single_choice oferece apenas distribution", () => {
-    expect(getAvailableMetricsForQuestion(question("single_choice"))).toEqual(["distribution"]);
+  it("single_choice oferece distribuição e ranking", () => {
+    expect(getAvailableMetricsForQuestion(question("single_choice"))).toEqual(expect.arrayContaining(["distribution","ranking","top_option_share"]));
   });
 
-  it("number oferece apenas average", () => {
-    expect(getAvailableMetricsForQuestion(question("number"))).toEqual(["average"]);
+  it("number oferece estatísticas", () => {
+    expect(getAvailableMetricsForQuestion(question("number"))).toEqual(expect.arrayContaining(["average","median","sum","minimum","maximum"]));
   });
 
-  it("short_text não oferece média", () => {
-    expect(getAvailableMetricsForQuestion(question("short_text"))).toEqual([]);
+  it("short_text oferece leitura qualitativa, não média", () => {
+    expect(getAvailableMetricsForQuestion(question("short_text"))).toContain("recent_comments");
+    expect(getAvailableMetricsForQuestion(question("short_text"))).not.toContain("average");
   });
 
-  it("texto livre (long_text, full_name, email, phone) não oferece métricas numéricas", () => {
-    expect(getAvailableMetricsForQuestion(question("long_text"))).toEqual([]);
-    expect(getAvailableMetricsForQuestion(question("full_name"))).toEqual([]);
-    expect(getAvailableMetricsForQuestion(question("email"))).toEqual([]);
-    expect(getAvailableMetricsForQuestion(question("phone"))).toEqual([]);
+  it("contato oferece cobertura sem expor valores", () => {
+    for (const type of ["full_name","email","phone"] as const) expect(getAvailableMetricsForQuestion(question(type))).toContain("contact_coverage");
   });
 });
 
@@ -73,8 +64,8 @@ describe("isMetricAvailableForQuestion", () => {
 });
 
 describe("getAvailableMetricsForSurvey", () => {
-  it("oferece response_count e top_topics", () => {
-    expect(getAvailableMetricsForSurvey()).toEqual(["response_count", "top_topics"]);
+  it("oferece volume, evolução e temas", () => {
+    expect(getAvailableMetricsForSurvey()).toEqual(["response_count", "trend", "top_topics"]);
   });
 });
 

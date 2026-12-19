@@ -23,12 +23,11 @@ type WidgetRendererProps = {
   visualization: DashboardVisualization;
 };
 
-const pieColors = ["#0d6e6e", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"];
+const pieColors = ["#7c3aed", "#22c55e", "#f59e0b", "#38bdf8", "#f97316", "#ef4444"];
 
 export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
-  if (metric.kind === "kpi") {
-    return <KpiRenderer value={metric.value} label={metric.label} />;
-  }
+  if (metric.kind === "kpi") return <KpiRenderer metric={metric} />;
+  if (metric.kind === "comments") return <div><div className="space-y-3">{metric.items.length ? metric.items.map((item,i)=><blockquote key={`${item.createdAt}-${i}`} className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">“{item.text}”</blockquote>) : <p className="text-sm text-muted-foreground">Ainda não há comentários.</p>}</div><SampleNote sampleSize={metric.sampleSize} confidenceLabel={metric.confidenceLabel} /></div>;
 
   if (metric.kind === "distribution") {
     const data = metric.labels.map((label, index) => ({
@@ -81,7 +80,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
             <XAxis dataKey="name" />
             <YAxis allowDecimals={false} />
             <Tooltip formatter={(value, _name, item) => [`${value} (${formatPercent(item.payload.pct)})`, "Quantidade"]} />
-            <Bar dataKey="value" fill="#0d6e6e" />
+            <Bar dataKey="value" fill="#7c3aed" />
           </BarChart>
         </ResponsiveContainer>
         {choices}
@@ -100,7 +99,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
             <XAxis dataKey="name" />
             <YAxis allowDecimals={false} />
             <Tooltip />
-            <Bar dataKey="value" fill="#0d6e6e" />
+            <Bar dataKey="value" fill="#7c3aed" />
           </BarChart>
         </ResponsiveContainer>
       );
@@ -113,7 +112,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
           <XAxis dataKey="name" />
           <YAxis allowDecimals={false} />
           <Tooltip />
-          <Line type="monotone" dataKey="value" stroke="#0d6e6e" strokeWidth={2} dot={false} />
+          <Line type="monotone" dataKey="value" stroke="#7c3aed" strokeWidth={2} dot={false} />
         </LineChart>
       </ResponsiveContainer>
     );
@@ -153,7 +152,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
           <XAxis dataKey="name" />
           <YAxis allowDecimals={false} />
           <Tooltip />
-          <Bar dataKey="count" fill="#2a9d8f" />
+          <Bar dataKey="count" fill="#7c3aed" />
         </BarChart>
       </ResponsiveContainer>
     );
@@ -200,11 +199,8 @@ function formatPercent(value: number): string {
   }).format(value);
 }
 
-function KpiRenderer({ value, label }: { value: number | null; label: string }) {
-  return (
-    <div className="flex flex-col justify-center">
-      <p className="text-3xl font-semibold text-text-primary">{value === null ? "—" : value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{label}</p>
-    </div>
-  );
+function SampleNote({sampleSize,confidenceLabel}:{sampleSize?:number;confidenceLabel?:string}){return sampleSize===undefined?null:<p className="mt-3 text-xs text-muted-foreground">n={sampleSize}{confidenceLabel?` · confiança ${confidenceLabel.toLowerCase()}`:""}</p>}
+function KpiRenderer({metric}:{metric:Extract<MetricResult,{kind:"kpi"}>}) {
+  const formatted = metric.value === null ? "—" : metric.format === "percent" ? `${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}%` : metric.format === "balance" ? `${metric.value>0?"+":""}${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}` : new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(metric.value);
+  return <div className="flex flex-col justify-center"><p className="text-4xl font-bold tracking-tight text-text-primary">{formatted}</p><p className="mt-1 text-sm text-muted-foreground">{metric.label}</p><SampleNote sampleSize={metric.sampleSize} confidenceLabel={metric.confidenceLabel} /></div>;
 }

@@ -18,11 +18,12 @@ import {
   updateDashboardWidget,
 } from "@/lib/dashboard-widgets";
 import {
-  dashboardMetricLabels,
   dashboardVisualizationLabels,
   getAvailableMetricsForQuestion,
   getAvailableMetricsForSurvey,
   getAvailableVisualizationsForMetric,
+  getMetricOptionsForQuestion,
+  getMetricOptionsForSurvey,
 } from "@/lib/dashboard-metric-compat";
 import {
   loadWidgetMetricState,
@@ -120,13 +121,12 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
             <p className="mt-1 text-sm text-muted-foreground">{dashboard.description}</p>
           ) : null}
         </div>
-        <Button onClick={() => setIsAdding(true)} disabled={formIsOpen}>
+        <Button variant="secondary" size="sm" onClick={() => setIsAdding(true)} disabled={formIsOpen}>
           <Plus className="mr-2 h-4 w-4" />
           Adicionar widget
         </Button>
       </div>
 
-      <FilterBar />
 
       {isAdding ? (
         <WidgetForm
@@ -182,29 +182,6 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// Barra de contexto/filtros. Nesta etapa é apenas estrutura preparada: o resolver
-// atual ainda não aplica filtros globais (pesquisa/período) de forma segura.
-// Pendência documentada para uma sprint futura.
-function FilterBar() {
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted px-3 py-2 sm:flex-row sm:items-center">
-      <div className="relative">
-        <Select defaultValue="" aria-label="Filtrar por pesquisa" disabled>
-          <option value="">Todas as pesquisas</option>
-        </Select>
-      </div>
-      <div className="relative">
-        <Select defaultValue="" aria-label="Filtrar por período" disabled>
-          <option value="">Últimos 30 dias</option>
-        </Select>
-      </div>
-      <Button variant="secondary" size="sm" disabled title="Filtros globais ainda não disponíveis">
-        Atualizar
-      </Button>
     </div>
   );
 }
@@ -353,6 +330,7 @@ function WidgetForm({
     widget?.visualization ?? "kpi",
   );
   const [title, setTitle] = useState(widget?.title ?? "");
+  const [metricSearch, setMetricSearch] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -361,12 +339,12 @@ function WidgetForm({
     [questions, questionId],
   );
 
-  const availableMetrics = useMemo(() => {
-    if (selectedQuestion) {
-      return getAvailableMetricsForQuestion(selectedQuestion);
-    }
-    return getAvailableMetricsForSurvey();
-  }, [selectedQuestion]);
+  const availableMetrics = useMemo(() => selectedQuestion ? getAvailableMetricsForQuestion(selectedQuestion) : getAvailableMetricsForSurvey(), [selectedQuestion]);
+  const metricOptions = useMemo(() => {
+    const options = selectedQuestion ? getMetricOptionsForQuestion(selectedQuestion) : getMetricOptionsForSurvey();
+    const term = metricSearch.trim().toLowerCase();
+    return term ? options.filter((o) => `${o.label} ${o.description}`.toLowerCase().includes(term)) : options;
+  }, [selectedQuestion, metricSearch]);
 
   useEffect(() => {
     let active = true;
@@ -487,19 +465,11 @@ function WidgetForm({
           </Select>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="widget-metric">Métrica</Label>
-          <Select
-            id="widget-metric"
-            value={metric}
-            onChange={(event) => setMetric(event.target.value as DashboardMetric)}
-          >
-            {availableMetrics.map((m) => (
-              <option key={m} value={m}>
-                {dashboardMetricLabels[m]}
-              </option>
-            ))}
-          </Select>
+        <div className="space-y-3">
+          <div className="flex items-end justify-between gap-3"><Label htmlFor="widget-metric-search">Modelo de análise</Label><span className="text-xs text-muted-foreground">Recomendadas primeiro</span></div>
+          <Input id="widget-metric-search" value={metricSearch} onChange={(e)=>setMetricSearch(e.target.value)} placeholder="Buscar análise…" />
+          {(["recommended","advanced"] as const).map((group)=>{const options=metricOptions.filter(o=>o.group===group); if(!options.length)return null; return <div key={group} className="space-y-2"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{group==="recommended"?"Recomendadas":"Avançadas"}</p><div className="grid gap-2 sm:grid-cols-2">{options.map((option)=><button key={option.metric} type="button" onClick={()=>setMetric(option.metric)} className={`rounded-xl border p-3 text-left transition ${metric===option.metric?"border-brand bg-brand-soft":"border-border bg-surface hover:border-brand/40"}`}><span className="block text-sm font-semibold text-text-primary">{option.label}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{option.description}</span></button>)}</div></div>})}
+          {!metricOptions.length ? <p className="text-sm text-muted-foreground">Nenhuma análise encontrada para esta busca.</p> : null}
         </div>
 
         <div className="space-y-2">

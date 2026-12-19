@@ -2,12 +2,14 @@
 // O Dashboard organiza, não calcula. Toda métrica é resolvida via Metrics Engine.
 
 export type DashboardMetric =
-  | "response_count"
-  | "average"
-  | "distribution"
-  | "trend"
-  | "nps"
-  | "top_topics";
+  | "response_count" | "answered_count" | "completion_rate"
+  | "average" | "median" | "sum" | "minimum" | "maximum"
+  | "distribution" | "ranking" | "top_option_share"
+  | "positive_percent" | "negative_percent" | "balance"
+  | "trend" | "average_trend" | "nps"
+  | "promoters_percent" | "passives_percent" | "detractors_percent"
+  | "text_volume" | "recent_comments" | "top_terms"
+  | "contact_coverage" | "top_topics";
 
 export type DashboardVisualization = "kpi" | "bar" | "pie" | "line" | "table";
 

@@ -12,6 +12,7 @@ export type ExtractedResponseData = {
   totalResponses: number;
   // Valores (dinâmicos) por question_id, preservando a ordem de chegada.
   valuesByQuestion: Map<string, Array<string | number>>;
+  entriesByQuestion: Map<string, Array<{ value: string | number; createdAt: string }>>;
   // Tópico (ou null) de cada question_id conhecido.
   topicByQuestion: Map<string, string | null>;
   // Rating legado (respostas sem formato dinâmico), sem tópico associado.
@@ -25,6 +26,7 @@ export function extractResponseData(
   const timestamps: string[] = [];
   let totalResponses = 0;
   const valuesByQuestion = new Map<string, Array<string | number>>();
+  const entriesByQuestion = new Map<string, Array<{ value: string | number; createdAt: string }>>();
   const topicByQuestion = new Map<string, string | null>();
   const legacyRatings: number[] = [];
   const questionsById = new Map(questions.map((question) => [question.id, question]));
@@ -44,6 +46,9 @@ export function extractResponseData(
         const current = valuesByQuestion.get(questionId) ?? [];
         current.push(value);
         valuesByQuestion.set(questionId, current);
+        const entries = entriesByQuestion.get(questionId) ?? [];
+        entries.push({ value, createdAt: response.created_at });
+        entriesByQuestion.set(questionId, entries);
         hasValidAnswer = true;
 
         topicByQuestion.set(questionId, question.topic ?? null);
@@ -68,6 +73,7 @@ export function extractResponseData(
     timestamps,
     totalResponses,
     valuesByQuestion,
+    entriesByQuestion,
     topicByQuestion,
     legacyRatings,
   };
