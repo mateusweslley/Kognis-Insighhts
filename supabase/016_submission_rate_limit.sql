@@ -101,7 +101,7 @@ declare
   v_submission_key text := nullif(btrim(p_submission_key), '');
   v_device_hash text := nullif(btrim(p_device_hash), '');
   v_device_bucket text;
-  v_now timestamptz := clock_timestamp();
+  v_now timestamptz;
   v_device_hour_count integer;
   v_device_day_count integer;
   v_survey_ten_minute_count integer;
@@ -114,6 +114,9 @@ begin
      or char_length(v_submission_key) > 128
      or v_submission_key !~ '^[A-Za-z0-9_-]+$'
      or (v_device_hash is not null and octet_length(v_device_hash) > 256)
+     or p_answers is null
+     or jsonb_typeof(p_answers) is distinct from 'object'
+     or octet_length(p_answers::text) > 1048576
      or not exists (
        select 1
        from public.surveys s
@@ -137,9 +140,12 @@ begin
 
   -- Serialize quota decisions per survey. This prevents concurrent requests
   -- from all observing the same pre-limit count.
+  perform set_config('lock_timeout', '3s', true);
   perform pg_advisory_xact_lock(
     hashtextextended('kognis-submission-rate-limit:' || p_survey_id::text, 0)
   );
+
+  v_now := clock_timestamp();
 
   -- A concurrent identical submission may have completed while this request
   -- waited for the lock. Preserve idempotency before checking quota.
@@ -220,7 +226,7 @@ comment on function public.submit_public_survey_response(uuid, jsonb, text, text
 
 revoke execute on function
   public.submit_public_survey_response_unrate_limited(uuid, jsonb, text, text)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 revoke execute on function
   public.submit_public_survey_response(uuid, jsonb, text, text)
