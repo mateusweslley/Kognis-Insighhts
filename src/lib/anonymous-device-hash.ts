@@ -4,6 +4,7 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 export type AnonymousDeviceHashDependencies = {
+  scope?: string;
   storage?: StorageLike | null;
   randomUUID?: () => string;
   digest?: (data: BufferSource) => Promise<ArrayBuffer>;
@@ -38,7 +39,7 @@ export async function getOrCreateAnonymousDeviceHash(
   }
 
   try {
-    const hash = await digest(new TextEncoder().encode(token));
+    const hash = await digest(new TextEncoder().encode(dependencies.scope ? `${token}:${dependencies.scope}` : token));
     return Array.from(new Uint8Array(hash), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");

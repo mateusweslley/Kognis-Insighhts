@@ -234,6 +234,7 @@ export function getFriendlySubmissionError(message: string, code?: string): stri
 
   if (
     code === "54000" ||
+    code === "55P03" ||
     normalizedMessage.includes("submission rate limit exceeded")
   ) {
     return "Muitas respostas foram enviadas em pouco tempo. Aguarde alguns minutos e tente novamente.";

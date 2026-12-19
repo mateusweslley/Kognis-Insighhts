@@ -59,7 +59,7 @@ export function DynamicPublicResponseForm({
         answers: validation.answers,
       },
       submissionKey,
-      deviceHash: await getOrCreateAnonymousDeviceHash(),
+      deviceHash: await getOrCreateAnonymousDeviceHash({ scope: surveyId }),
     });
 
     if (result.error || !result.submitted) {

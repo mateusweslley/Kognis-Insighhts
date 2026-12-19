@@ -73,7 +73,7 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
       surveyId,
       answers,
       submissionKey,
-      deviceHash: await getOrCreateAnonymousDeviceHash(),
+      deviceHash: await getOrCreateAnonymousDeviceHash({ scope: surveyId }),
     });
 
     if (result.error || !result.submitted) {
