@@ -52,39 +52,37 @@ describe("GET /api/dashboard/kpis", () => {
     vi.clearAllMocks();
   });
 
-  it("loads source data once, returns all four aggregated KPIs for each period, and exposes no response rows", async () => {
+  it("loads source data once for the selected period and exposes no response rows", async () => {
     loadSourceMock.mockResolvedValue(source("question-1"));
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/dashboard/kpis?preset=custom&start=2026-10-01&end=2026-10-18"));
     const payload = await response.json();
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(loadSourceMock).toHaveBeenCalledTimes(1);
-    expect(payload.periods[7].current.responsesReceived).toEqual({ status: "value", value: 1 });
-    expect(payload.periods[7].current.averageRating).toEqual({ status: "value", value: 5 });
-    expect(payload.periods[7].current.positivePercent).toEqual({ status: "value", value: 100 });
-    expect(payload.periods[7].activeSurveys).toEqual({ status: "value", value: 1 });
-    expect(payload.periods[7].comparisons.responsesReceived).toEqual({
+    expect(payload.kpis.current.responsesReceived).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.current.averageRating).toEqual({ status: "value", value: 5 });
+    expect(payload.kpis.current.positivePercent).toEqual({ status: "value", value: 100 });
+    expect(payload.kpis.activeSurveys).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.comparisons.responsesReceived).toEqual({
       status: "value", deltaAbsolute: 1, deltaPercent: null,
     });
-    expect(payload.periods[7].current.start).toBe("2026-10-11T12:00:00.000Z");
-    expect(payload.periods[30].current.start).toBe("2026-09-18T12:00:00.000Z");
-    expect(payload.periods[90].current.start).toBe("2026-07-20T12:00:00.000Z");
+    expect(payload.period).toMatchObject({ preset: "custom", start: "2026-10-01T03:00:00.000Z", end: "2026-10-19T03:00:00.000Z" });
     expect(JSON.stringify(payload)).not.toContain("answers");
   });
 
   it("keeps response volume and active surveys when no primary question is configured", async () => {
     loadSourceMock.mockResolvedValue(source(null));
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/dashboard/kpis?preset=custom&start=2026-10-01&end=2026-10-18"));
     const payload = await response.json();
 
-    expect(payload.periods[30].current.responsesReceived).toEqual({ status: "value", value: 1 });
-    expect(payload.periods[30].current.averageRating).toEqual({
+    expect(payload.kpis.current.responsesReceived).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.current.averageRating).toEqual({
       status: "no_data", reason: "no_primary_question_configured",
     });
-    expect(payload.periods[30].activeSurveys).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.activeSurveys).toEqual({ status: "value", value: 1 });
   });
 
   it("marks configured-question failures explicitly without turning them into an absent setup", async () => {
@@ -92,13 +90,13 @@ describe("GET /api/dashboard/kpis", () => {
     configured.primaryQuestionConfiguration = { status: "error", message: "Migration missing" };
     loadSourceMock.mockResolvedValue(configured);
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/dashboard/kpis?preset=custom&start=2026-10-01&end=2026-10-18"));
     const payload = await response.json();
 
     expect(payload.primaryQuestionConfigurationUnavailable).toBe(true);
-    expect(payload.periods[7].current.averageRating).toEqual({ status: "error" });
-    expect(payload.periods[7].current.responsesReceived).toEqual({ status: "value", value: 1 });
-    expect(payload.periods[7].activeSurveys).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.current.averageRating).toEqual({ status: "error" });
+    expect(payload.kpis.current.responsesReceived).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.activeSurveys).toEqual({ status: "value", value: 1 });
   });
 
   it("keeps response-source failures as errors instead of reporting zero", async () => {
@@ -106,11 +104,11 @@ describe("GET /api/dashboard/kpis", () => {
     failed.responses = { status: "error", message: "Responses unavailable" };
     loadSourceMock.mockResolvedValue(failed);
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/dashboard/kpis?preset=custom&start=2026-10-01&end=2026-10-18"));
     const payload = await response.json();
 
-    expect(payload.periods[30].current.responsesReceived).toEqual({ status: "error" });
-    expect(payload.periods[30].current.averageRating).toEqual({ status: "error" });
-    expect(payload.periods[30].activeSurveys).toEqual({ status: "value", value: 1 });
+    expect(payload.kpis.current.responsesReceived).toEqual({ status: "error" });
+    expect(payload.kpis.current.averageRating).toEqual({ status: "error" });
+    expect(payload.kpis.activeSurveys).toEqual({ status: "value", value: 1 });
   });
 });

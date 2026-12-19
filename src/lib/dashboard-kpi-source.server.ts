@@ -1,4 +1,5 @@
 import type { DashboardKpisInput, DashboardPeriodDays } from "@/lib/metrics/dashboard-kpis";
+import { previousDashboardPeriod, resolveDashboardPeriod, type DashboardPeriodRange } from "@/lib/dashboard-period";
 import { requireCurrentCompany } from "@/lib/company";
 import { createClient } from "@/lib/supabase/server";
 import type { SurveyResponse } from "@/types/response";
@@ -48,6 +49,7 @@ type PageCursor = string | { created_at: string; id: string };
  */
 export async function loadCurrentDashboardKpiSourceData(
   reference: Date = new Date(),
+  period: DashboardPeriodRange = resolveDashboardPeriod({ preset: "30", reference }),
 ): Promise<DashboardKpiSourceData> {
   if (Number.isNaN(reference.getTime())) throw new RangeError("reference must be a valid date");
 
@@ -133,11 +135,11 @@ export async function loadCurrentDashboardKpiSourceData(
 
   const ids = sourceSurveys.map(({ id }) => id);
   const chunks = chunk(ids, SURVEY_ID_BATCH_SIZE);
-  const earliest = new Date(reference.getTime() - 2 * MAX_PERIOD_DAYS * DAY_MS).toISOString();
+  const earliest = previousDashboardPeriod(period).start;
 
   const [questionResults, responseResults] = await Promise.all([
     Promise.all(chunks.map((surveyIds) => fetchQuestionPages(supabase, surveyIds))),
-    Promise.all(chunks.map((surveyIds) => fetchResponsePages(supabase, surveyIds, earliest, asOf))),
+    Promise.all(chunks.map((surveyIds) => fetchResponsePages(supabase, surveyIds, earliest, period.end))),
   ]);
 
   const questionFailure = questionResults.find((result) => result.error !== null);
@@ -229,6 +231,7 @@ function surveyReadFailure(
 export function toDashboardKpisInput(
   source: DashboardKpiSourceData,
   periodDays: DashboardPeriodDays,
+  period?: DashboardPeriodRange,
 ): DashboardKpisInput {
   const surveys = source.surveys.status === "success" ? source.surveys.data : [];
   const questions = source.questions.status === "success" ? source.questions.data : [];
@@ -239,6 +242,7 @@ export function toDashboardKpisInput(
   const surveysError = source.company.status === "error" || source.surveys.status === "error";
   return {
     periodDays,
+    ...(period ? { range: { start: period.start, end: period.end } } : {}),
     asOf: source.asOf,
     surveys: surveys.map(({ id, status }) => ({ id, status })),
     primaryQuestionIdBySurvey,

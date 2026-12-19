@@ -117,4 +117,9 @@ describe("dashboard insights rules", () => {
       activeIssuedTotal: 2,
     });
   });
+  it("buckets late local responses on their Fortaleza calendar day", () => {
+    const late = response(99, 5); late.created_at = "2026-12-19T20:07:00-03:00";
+    const result = calculateDashboardInsights({ startMs: Date.parse("2026-12-19T03:00:00Z"), endMs: Date.parse("2026-12-20T03:00:00Z"), datasets:[{surveyId:"survey-1",questions,responses:[late]}], primaryQuestionIdBySurvey:new Map([["survey-1","rating"]]), hasCompatiblePrimary:true });
+    expect(result.evolution).toEqual([expect.objectContaining({ label:"19/12", responses:1 })]);
+  });
 });

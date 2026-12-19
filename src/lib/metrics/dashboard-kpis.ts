@@ -36,6 +36,7 @@ export type DashboardKpiComparison =
 export type DashboardPeriodKpis = {
   start: string;
   end: string;
+  /** Total de respostas recebidas pela empresa no período, todas as pesquisas. */
   responsesReceived: DashboardKpiValue;
   averageRating: DashboardKpiValue;
   positivePercent: DashboardKpiValue;
@@ -51,8 +52,9 @@ export type DashboardHealthState =
   | { status: "classified"; label: Exclude<ConsolidatedRatingHealth, "Aguardando dados" | "Aguardando mais respostas">; sampleSize: number };
 
 export type DashboardKpisInput = {
-  periodDays: DashboardPeriodDays;
-  /** Instante único de referência, em formato aceito por Date. Todos os limites são UTC. */
+  periodDays?: DashboardPeriodDays;
+  /** Intervalo local já resolvido [start,end). Tem prioridade sobre periodDays. */
+  range?: { start: string; end: string };
   asOf: string | Date;
   surveys: Array<{ id: string; status: SurveyStatus }>;
   /** Só informe IDs selecionados explicitamente como principais pelo produto. */
@@ -90,10 +92,12 @@ export function calculateDashboardKpis(input: DashboardKpisInput): DashboardKpis
     throw new RangeError("asOf must be a valid date");
   }
 
-  const end = reference.getTime();
-  const duration = input.periodDays * DAY_MS;
-  const current = calculatePeriod(input, end - duration, end);
-  const previous = calculatePeriod(input, end - 2 * duration, end - duration);
+  const rangeEnd = input.range ? Date.parse(input.range.end) : reference.getTime();
+  const rangeStart = input.range ? Date.parse(input.range.start) : rangeEnd - (input.periodDays ?? 30) * DAY_MS;
+  if (!Number.isFinite(rangeStart) || !Number.isFinite(rangeEnd) || rangeEnd <= rangeStart) throw new RangeError("range must be valid");
+  const duration = rangeEnd - rangeStart;
+  const current = calculatePeriod(input, rangeStart, rangeEnd);
+  const previous = calculatePeriod(input, rangeStart - duration, rangeStart);
 
   return {
     current,

@@ -31,3 +31,30 @@ de saúde, saldo, causa, retorno ou alertas.
 - A fonte ainda carrega a janela de respostas no servidor e calcula em
   memória; alto volume pede agregação SQL/RPC ou cache.
 - Dashboards salvos/builder foram preservados como análise secundária.
+
+## Período, fuso e semântica de respostas
+
+- Presets: hoje, esta semana (segunda a domingo), últimos 7/30/90 dias e
+  intervalo personalizado inclusivo. Todos usam dias de calendário em
+  `America/Fortaleza`; comparação é o intervalo imediatamente anterior com a
+  mesma duração.
+- Evolução agrupa pelo dia local da resposta, incluindo o dia atual.
+- **Recebidas na empresa** é o total de respostas com alguma resposta válida
+  em todas as pesquisas da empresa no período. Não é a amostra da saúde: a
+  amostra válida da pergunta principal aparece separada no hero.
+
+## Mapa de análises por tipo de pergunta
+
+| Tipo | Recomendadas | Avançadas |
+|---|---|---|
+| Nota 1–5 | média, saldo, % positivo, distribuição, evolução da média | respondidas, taxa, mediana, % negativo, volume |
+| Nota 0–10 | NPS, média, distribuição, evolução da média | respondidas, taxa, mediana, promotores/neutros/detratores, volume |
+| Número | média, mediana, distribuição, evolução da média | respondidas, taxa, soma, mínimo, máximo, volume |
+| Escolha única | distribuição, ranking, participação do líder | respondidas, taxa, volume |
+| Texto curto/longo | comentários recentes, volume | termos frequentes, respondidas, taxa, volume no tempo |
+| Nome/e-mail/telefone | cobertura do dado | respondidas, taxa, volume; valores nunca são expostos no widget |
+
+Próxima fatia sem schema novo: filtros globais nos dashboards salvos e
+comparação por widget. Exige desenho/schema: papéis explícitos de pergunta,
+versionamento, status válida/parcial/abandonada, unidade/formato de número e
+agregação SQL para alto volume.

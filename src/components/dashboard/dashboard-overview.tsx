@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { DashboardKpiPanel } from "@/components/dashboard/dashboard-kpi-panel";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Survey } from "@/types/survey";
@@ -24,11 +23,7 @@ export function DashboardOverview({
 
   if (totalSurveys === 0) {
     return (
-      <div className="space-y-7">
-        <PageHeader
-          title="Visão geral"
-          description="Saúde, causa, retorno e alertas da experiência do cliente."
-        />
+      <div className="space-y-5">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         <DashboardKpiPanel />
         <EmptyState
@@ -42,20 +37,10 @@ export function DashboardOverview({
   }
 
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="Visão geral"
-        description="Saúde, causa, retorno e alertas para decidir o próximo passo da casa."
-        actions={
-          <Button asChild className="w-full sm:w-auto">
-            <Link href="/pesquisas">Ver pesquisas</Link>
-          </Button>
-        }
-      />
-
+    <div className="space-y-5">
       {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-
       <DashboardKpiPanel />
+      <div className="flex justify-end"><Button asChild variant="ghost" size="sm"><Link href="/pesquisas">Ver pesquisas</Link></Button></div>
 
       <Card>
         <CardHeader>

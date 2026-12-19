@@ -18,50 +18,45 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
-import {
-  dashboardKpiPeriods,
-  selectDashboardPeriod,
-  type DashboardKpiSnapshot,
-} from "@/lib/dashboard-kpi-snapshot";
-import type {
-  DashboardKpiComparison,
-  DashboardKpiValue,
-  DashboardPeriodDays,
-} from "@/lib/metrics/dashboard-kpis";
+import { Input } from "@/components/ui/input";
+import type { DashboardKpiSnapshot } from "@/lib/dashboard-kpi-snapshot";
+import { addDays, localDateKey, type DashboardPeriodPreset } from "@/lib/dashboard-period";
+import type { DashboardKpiComparison, DashboardKpiValue } from "@/lib/metrics/dashboard-kpis";
 import type { DashboardInsights } from "@/lib/metrics/dashboard-insights";
 
-const periodLabels: Record<DashboardPeriodDays, string> = {
-  7: "Últimos 7 dias",
-  30: "Últimos 30 dias",
-  90: "Últimos 90 dias",
-};
+const periodOptions: Array<{ value: DashboardPeriodPreset; label: string }> = [
+  { value: "today", label: "Hoje" },
+  { value: "this_week", label: "Esta semana" },
+  { value: "7", label: "Últimos 7 dias" },
+  { value: "30", label: "Últimos 30 dias" },
+  { value: "90", label: "Últimos 90 dias" },
+  { value: "custom", label: "Personalizado" },
+];
 
 type DashboardKpiLoadState = "loading" | "ready" | "error";
 
-let inFlightSnapshotRequest: Promise<DashboardKpiSnapshot> | null = null;
-
-export function loadDashboardKpiSnapshot(): Promise<DashboardKpiSnapshot> {
-  if (inFlightSnapshotRequest) return inFlightSnapshotRequest;
+const inFlight = new Map<string, Promise<DashboardKpiSnapshot>>();
+export function loadDashboardKpiSnapshot(query = "preset=30"): Promise<DashboardKpiSnapshot> {
+  const existing = inFlight.get(query); if (existing) return existing;
   const request = (async () => {
-    const response = await fetch("/api/dashboard/kpis", { cache: "no-store" });
-    if (!response.ok) throw new Error("Falha ao carregar os indicadores.");
-    const payload = await response.json() as DashboardKpiSnapshot;
-    if (!payload?.periods || !dashboardKpiPeriods.every((period) => payload.periods[period]?.current?.insights)
-      || typeof payload.primaryQuestionConfigurationUnavailable !== "boolean") {
-      throw new Error("Resposta inválida ao carregar os indicadores.");
-    }
+    const response = await fetch(`/api/dashboard/kpis?${query}`, { cache: "no-store" });
+    const payload = await response.json().catch(() => null) as DashboardKpiSnapshot | { error?: string } | null;
+    if (!response.ok) throw new Error(payload && "error" in payload && payload.error ? payload.error : "Falha ao carregar os indicadores.");
+    if (!payload || !("kpis" in payload) || !payload.kpis?.current?.insights || typeof payload.primaryQuestionConfigurationUnavailable !== "boolean") throw new Error("Resposta inválida ao carregar os indicadores.");
     return payload;
   })();
-  inFlightSnapshotRequest = request;
-  void request.then(
-    () => { if (inFlightSnapshotRequest === request) inFlightSnapshotRequest = null; },
-    () => { if (inFlightSnapshotRequest === request) inFlightSnapshotRequest = null; },
-  );
+  inFlight.set(query, request);
+  void request.then(() => inFlight.delete(query), () => inFlight.delete(query));
   return request;
 }
 
 export function DashboardKpiPanel() {
-  const [periodDays, setPeriodDays] = useState<DashboardPeriodDays>(30);
+  const today = localDateKey(new Date());
+  const [preset, setPreset] = useState<DashboardPeriodPreset>("30");
+  const [customStart, setCustomStart] = useState(addDays(today, -29));
+  const [customEnd, setCustomEnd] = useState(today);
+  const [appliedQuery, setAppliedQuery] = useState("preset=30");
+  const [periodError, setPeriodError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<DashboardKpiSnapshot | null>(null);
   const [loadState, setLoadState] = useState<DashboardKpiLoadState>("loading");
   const [retryAttempt, setRetryAttempt] = useState(0);
@@ -69,14 +64,14 @@ export function DashboardKpiPanel() {
   useEffect(() => {
     let active = true;
     setLoadState("loading");
-    void loadDashboardKpiSnapshot().then(
+    void loadDashboardKpiSnapshot(appliedQuery).then(
       (data) => { if (active) { setSnapshot(data); setLoadState("ready"); } },
       () => { if (active) { setSnapshot(null); setLoadState("error"); } },
     );
     return () => { active = false; };
-  }, [retryAttempt]);
+  }, [retryAttempt, appliedQuery]);
 
-  const kpis = snapshot ? selectDashboardPeriod(snapshot, periodDays) : null;
+  const kpis = snapshot?.kpis ?? null;
   const insights = kpis?.current.insights ?? null;
   const hasError = loadState === "error" || insights?.status === "error";
 
@@ -92,13 +87,18 @@ export function DashboardKpiPanel() {
             {kpis ? `${formatPeriod(kpis.current.start, kpis.current.end)} · sinais para decidir em 30 segundos` : "Carregando os sinais da experiência…"}
           </p>
         </div>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <div className="w-44 space-y-1">
             <label htmlFor="dashboard-kpi-period" className="text-xs font-medium text-muted-foreground">Período</label>
-            <Select id="dashboard-kpi-period" value={String(periodDays)} onChange={(event) => setPeriodDays(Number(event.target.value) as DashboardPeriodDays)}>
-              {dashboardKpiPeriods.map((days) => <option key={days} value={String(days)}>{periodLabels[days]}</option>)}
+            <Select id="dashboard-kpi-period" value={preset} onChange={(event) => { const value = event.target.value as DashboardPeriodPreset; setPreset(value); setPeriodError(null); if (value !== "custom") setAppliedQuery(`preset=${value}`); }}>
+              {periodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           </div>
+          {preset === "custom" ? <>
+            <div className="space-y-1"><label htmlFor="dashboard-period-start" className="text-xs font-medium text-muted-foreground">De</label><Input id="dashboard-period-start" type="date" value={customStart} max={customEnd} onChange={(e)=>setCustomStart(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="dashboard-period-end" className="text-xs font-medium text-muted-foreground">Até</label><Input id="dashboard-period-end" type="date" value={customEnd} min={customStart} max={today} onChange={(e)=>setCustomEnd(e.target.value)} /></div>
+            <Button type="button" variant="secondary" onClick={() => { if (!customStart || !customEnd || customStart > customEnd) { setPeriodError("Escolha um intervalo válido."); return; } setPeriodError(null); setAppliedQuery(`preset=custom&start=${customStart}&end=${customEnd}`); }}>Aplicar</Button>
+          </> : null}
           {hasError ? (
             <Button type="button" variant="secondary" onClick={() => { setSnapshot(null); setLoadState("loading"); setRetryAttempt((value) => value + 1); }}>
               Tentar novamente
@@ -107,6 +107,7 @@ export function DashboardKpiPanel() {
         </div>
       </div>
 
+      {periodError ? <p role="alert" className="rounded-xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">{periodError}</p> : null}
       {snapshot?.primaryQuestionConfigurationUnavailable ? (
         <p role="alert" className="rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm text-warning">
           A pergunta principal de avaliação não pôde ser validada. Confira a configuração da pesquisa para liberar a leitura de saúde.
@@ -152,7 +153,7 @@ function OverviewContent({ insights, responses }: { insights: DashboardInsights;
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               <MiniMetric label="Percepção positiva" value={formatPercent(insights.positivePercent)} />
               <MiniMetric label="Percepção negativa" value={formatPercent(insights.negativePercent)} />
-              <MiniMetric label="Respostas recebidas" value={responses.status === "value" ? formatInteger(responses.value) : "—"} />
+              <MiniMetric label="Recebidas na empresa" value={responses.status === "value" ? formatInteger(responses.value) : "—"} />
             </div>
             {insights.confidence.level === "insufficient" ? (
               <p className="mt-4 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">

@@ -54,6 +54,7 @@ function emptyData(): ExtractedResponseData {
     timestamps: [],
     totalResponses: 0,
     valuesByQuestion: new Map(),
+    entriesByQuestion: new Map(),
     topicByQuestion: new Map(),
     legacyRatings: [],
   };

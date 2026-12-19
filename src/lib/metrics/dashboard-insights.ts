@@ -2,6 +2,7 @@
 // Entrada já limitada à empresa autenticada; sem Supabase nem UI.
 import { isDynamicResponseAnswers } from "@/lib/response-utils";
 import { parseStrictNumericValue } from "@/lib/metrics/metrics-engine";
+import { addDays, localDateKey, zonedMidnight } from "@/lib/dashboard-period";
 import type { SurveyResponse } from "@/types/response";
 import type { SurveyQuestion } from "@/types/survey-question";
 
@@ -272,20 +273,24 @@ function calculateReturnIntention(records: InsightRecord[]): DashboardReturnInte
 }
 
 function calculateEvolution(records: InsightRecord[], startMs: number, endMs: number): DashboardEvolutionPoint[] {
-  const days = Math.max(1, Math.round((endMs - startMs) / DAY_MS));
-  const bucketDays = days > 31 ? 7 : 1;
+  const firstDate = localDateKey(new Date(startMs));
+  const lastDate = localDateKey(new Date(endMs - 1));
+  const totalDays = Math.max(1, Math.round((Date.parse(`${lastDate}T12:00:00Z`) - Date.parse(`${firstDate}T12:00:00Z`)) / DAY_MS) + 1);
+  const bucketDays = totalDays > 31 ? 7 : 1;
   const points: DashboardEvolutionPoint[] = [];
-  for (let start = startMs; start < endMs; start += bucketDays * DAY_MS) {
-    const end = Math.min(endMs, start + bucketDays * DAY_MS);
+  for (let offset = 0; offset < totalDays; offset += bucketDays) {
+    const date = addDays(firstDate, offset);
+    const bucketStart = Math.max(startMs, zonedMidnight(date).getTime());
+    const bucketEnd = Math.min(endMs, zonedMidnight(addDays(date, bucketDays)).getTime());
     const items = records.filter((record) => {
       const timestamp = Date.parse(record.response.created_at);
-      return timestamp >= start && timestamp < end;
+      return timestamp >= bucketStart && timestamp < bucketEnd;
     });
     const positive = items.filter((item) => item.rating >= 4).length;
     const negative = items.filter((item) => item.rating <= 2).length;
     points.push({
-      start: new Date(start).toISOString(),
-      label: new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" }).format(new Date(start)),
+      start: new Date(bucketStart).toISOString(),
+      label: new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" }).format(new Date(bucketStart)),
       responses: items.length,
       averageRating: items.length ? items.reduce((sum, item) => sum + item.rating, 0) / items.length : null,
       balance: items.length ? ((positive - negative) / items.length) * 100 : null,

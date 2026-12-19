@@ -1,15 +1,8 @@
-import type { DashboardKpis, DashboardPeriodDays } from "@/lib/metrics/dashboard-kpis";
-
-export const dashboardKpiPeriods = [7, 30, 90] as const satisfies readonly DashboardPeriodDays[];
+import type { DashboardPeriodRange } from "@/lib/dashboard-period";
+import type { DashboardKpis } from "@/lib/metrics/dashboard-kpis";
 
 export type DashboardKpiSnapshot = {
-  periods: Record<DashboardPeriodDays, DashboardKpis>;
+  period: DashboardPeriodRange;
+  kpis: DashboardKpis;
   primaryQuestionConfigurationUnavailable: boolean;
 };
-
-export function selectDashboardPeriod(
-  snapshot: DashboardKpiSnapshot,
-  periodDays: DashboardPeriodDays,
-): DashboardKpis {
-  return snapshot.periods[periodDays];
-}

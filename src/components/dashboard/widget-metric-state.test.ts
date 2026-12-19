@@ -29,7 +29,7 @@ const loadedData: LoadedMetricData = {
   data: {
     timestamps: [],
     totalResponses: 0,
-    valuesByQuestion: new Map(),
+    valuesByQuestion: new Map(), entriesByQuestion: new Map(),
     topicByQuestion: new Map(),
     legacyRatings: [],
   },
