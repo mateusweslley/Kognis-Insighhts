@@ -14,6 +14,7 @@ import {
   UNIQUE_CODE_ALPHABET,
 } from "@/lib/campaign-issuance-utils";
 import {
+  getFriendlySubmissionError,
   normalizeGatewayRpcData,
   submitPublicSurveyResponse,
   type SupabaseGatewayClient,
@@ -1020,5 +1021,16 @@ describe("Sprint 2 — Matriz Obrigatória de 16 Cenários (Submission Gateway +
     expect(result.error).not.toContain("submit_public_survey_response");
     expect(result.error).not.toContain("does not exist");
     expect(insertSpy).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("submission rate-limit error", () => {
+  it("shows a clear wait message without exposing SQL details", () => {
+    expect(
+      getFriendlySubmissionError("Submission rate limit exceeded", "54000"),
+    ).toBe(
+      "Muitas respostas foram enviadas em pouco tempo. Aguarde alguns minutos e tente novamente.",
+    );
   });
 });

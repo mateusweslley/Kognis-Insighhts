@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getOrCreateAnonymousDeviceHash } from "@/lib/anonymous-device-hash";
 import { submitPublicSurveyResponse } from "@/lib/submission-gateway";
 import type { ResponseAnswers } from "@/types/response";
 import type { IssuedRewardPayload } from "@/types/submission";
@@ -72,6 +73,7 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
       surveyId,
       answers,
       submissionKey,
+      deviceHash: await getOrCreateAnonymousDeviceHash(),
     });
 
     if (result.error || !result.submitted) {

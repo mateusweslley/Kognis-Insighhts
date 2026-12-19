@@ -233,6 +233,13 @@ export function getFriendlySubmissionError(message: string, code?: string): stri
   const normalizedMessage = (message ?? "").toLowerCase();
 
   if (
+    code === "54000" ||
+    normalizedMessage.includes("submission rate limit exceeded")
+  ) {
+    return "Muitas respostas foram enviadas em pouco tempo. Aguarde alguns minutos e tente novamente.";
+  }
+
+  if (
     code === "P0001" ||
     normalizedMessage.includes("survey is not active") ||
     normalizedMessage.includes("does not exist") ||
