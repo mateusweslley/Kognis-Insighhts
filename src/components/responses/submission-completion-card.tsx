@@ -37,7 +37,7 @@ export function SubmissionCompletionCard({
       <Card>
         <CardHeader>
           <CardTitle>Obrigado pela resposta</CardTitle>
-          <CardDescription>Sua participação foi registrada com sucesso.</CardDescription>
+          <CardDescription>{completionMessage || "Sua participação foi registrada com sucesso."}</CardDescription>
         </CardHeader>
       </Card>
     );

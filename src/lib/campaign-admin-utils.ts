@@ -20,6 +20,10 @@ import type {
   IdentityRequirement,
   SanitizedCampaignClaimView,
 } from "@/types/campaign";
+import {
+  resolveCouponLimitForReward,
+  validateCouponLimitChange,
+} from "@/lib/campaign-coupon-limit";
 import type { IssuedRewardPayload } from "@/types/submission";
 import type { Survey } from "@/types/survey";
 
@@ -85,6 +89,7 @@ export type CampaignAdminValidationContext = {
   companyId?: string;
   editingCampaignId?: string | null;
   currentCampaignStatus?: CampaignStatus | null;
+  issuedClaimsCount?: number | null;
   availableSurveys?: Array<Pick<Survey, "id" | "company_id" | "title">>;
   existingCampaigns?: Array<
     Pick<CampaignWithSurvey, "id" | "company_id" | "name" | "status" | "survey_id" | "linked_survey_id">
@@ -346,6 +351,17 @@ export function validateCampaignAdminInput(
     validatedReward = rewardValidation.data;
   }
 
+  const rewardEnabled = Boolean(input.reward?.enabled);
+  const couponLimitError = validateCouponLimitChange({
+    limit: maxClaimsResult.value,
+    issuedCount: context.issuedClaimsCount,
+    rewardEnabled,
+  });
+  if (couponLimitError) {
+    return { valid: false, data: null, error: couponLimitError };
+  }
+  const maxClaimsTotal = resolveCouponLimitForReward(maxClaimsResult.value, rewardEnabled);
+
   const completionMessage = normalizeOptionalText(input.completionMessage);
 
   return {
@@ -358,7 +374,7 @@ export function validateCampaignAdminInput(
       survey_id: surveyId,
       starts_at: startsAtResult.iso,
       ends_at: endsAtResult.iso,
-      max_claims_total: maxClaimsResult.value,
+      max_claims_total: maxClaimsTotal,
       identity_requirement: identityRaw as IdentityRequirement,
       claim_validity_days: validityDaysResult.value,
       completion_message: completionMessage,

@@ -213,6 +213,7 @@ function createInMemoryGatewayHarness(options?: {
       // 4..14. Bloco protegido (EXCEPTION WHEN OTHERS)
       let rewardPayload: Record<string, unknown> | null = null;
       let completionMessage: string | null = null;
+      let rewardStatus: string | null = null;
 
       try {
         if (options?.forceRewardError) {
@@ -260,6 +261,11 @@ function createInMemoryGatewayHarness(options?: {
             now,
           });
 
+          rewardStatus = evaluation.status;
+          if (evaluation.status === "out_of_stock") {
+            completionMessage =
+              "Obrigado! Sua resposta foi registrada. Os cupons desta campanha já acabaram, mas sua opinião chegou para a equipe.";
+          }
           if (
             evaluation.status === "issued" &&
             evaluation.rewardPayload &&
@@ -303,6 +309,7 @@ function createInMemoryGatewayHarness(options?: {
           response_id: responseId,
           completion_message: completionMessage,
           reward: rewardPayload,
+          reward_status: rewardStatus,
         },
         error: null,
       };
@@ -607,6 +614,8 @@ describe("Sprint 2 — Matriz Obrigatória de 16 Cenários (Submission Gateway +
     expect(first.reward).not.toBeNull();
     expect(second.submitted).toBe(true);
     expect(second.reward).toBeNull();
+    expect(second.rewardStatus).toBe("out_of_stock");
+    expect(second.completionMessage).toContain("cupons desta campanha já acabaram");
     expect(second.error).toBeNull();
     expect(savedResponses).toHaveLength(2);
     expect(savedClaims).toHaveLength(1);
@@ -719,6 +728,7 @@ describe("Sprint 2 — Matriz Obrigatória de 16 Cenários (Submission Gateway +
     const emptyResults = [clientA, clientB].filter((res) => res.reward === null);
     expect(issuedResults).toHaveLength(1);
     expect(emptyResults).toHaveLength(1);
+    expect(emptyResults[0].rewardStatus).toBe("out_of_stock");
   });
 
   it("10. Código unique: gera KOGNIS-XXXXXX sem caracteres ambíguos (0/O/1/I) e faz retry em colisão", () => {
