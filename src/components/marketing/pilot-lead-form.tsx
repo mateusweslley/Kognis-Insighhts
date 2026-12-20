@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { savePilotLeadHandoff } from "@/lib/pilot-lead-handoff";
 import {
   PILOT_LEAD_CONSENT_TEXT,
   validatePilotLead,
@@ -78,10 +80,20 @@ export function PilotLeadForm({ open, onClose }: { open: boolean; onClose: () =>
       });
       const result = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
+        leadId?: string;
         fields?: Record<string, string>;
         message?: string;
       };
       if (response.ok && result.ok) {
+        // Ponte para a criação de conta: sessionStorage, sem PII na URL.
+        savePilotLeadHandoff({
+          leadId: result.leadId ?? null,
+          name: payload.name.trim(),
+          whatsapp: payload.whatsapp.trim(),
+          restaurant: payload.restaurant.trim(),
+          city: payload.city.trim(),
+          operationType: validation.value.operationType,
+        });
         setState("success");
         return;
       }
@@ -139,12 +151,22 @@ export function PilotLeadForm({ open, onClose }: { open: boolean; onClose: () =>
                 Você entrou para o piloto gratuito 🎉
               </h3>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-text-muted">
-                Recebemos seus dados. O Mateus vai te chamar no WhatsApp informado
-                para combinar o QR na mesa, a pesquisa e o cupom de retorno.
+                Recebemos seus dados e o Mateus vai te chamar no WhatsApp
+                informado. Quer adiantar? Crie sua conta agora: no onboarding a
+                gente já configura o QR na mesa, a pesquisa e o cupom de retorno
+                do piloto.
               </p>
-              <Button className="mt-6 min-h-12 w-full" onClick={onClose}>
-                Fechar
+              <Button asChild className="mt-6 min-h-12 w-full">
+                <Link href="/cadastro">
+                  Criar minha conta <ArrowRight className="h-4 w-4" />
+                </Link>
               </Button>
+              <p className="mt-4 text-sm text-text-muted">
+                Já tem conta?{" "}
+                <Link href="/login" className="font-semibold text-brand underline">
+                  Entrar
+                </Link>
+              </p>
             </div>
           ) : (
             <form className="mt-5 space-y-4" onSubmit={handleSubmit} noValidate>
@@ -281,6 +303,12 @@ export function PilotLeadForm({ open, onClose }: { open: boolean; onClose: () =>
               <p className="text-center text-xs leading-5 text-text-muted">
                 Sem preço e sem compromisso nesta fase. Seus dados são usados só para
                 falar do piloto.
+              </p>
+              <p className="text-center text-sm text-text-muted">
+                Já tem conta?{" "}
+                <Link href="/login" className="font-semibold text-brand underline">
+                  Entrar
+                </Link>
               </p>
             </form>
           )}
