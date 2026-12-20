@@ -31,4 +31,7 @@ export type PublicSurvey = {
   title: string;
   description: string | null;
   status: "draft" | "active" | "archived";
+  company_id?: string;
+  /** Nome do estabelecimento, quando disponível para exibição pública. */
+  company_name?: string | null;
 };

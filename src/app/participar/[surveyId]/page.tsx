@@ -62,14 +62,14 @@ export default async function PublicSurveyPage({ params }: PublicSurveyPageProps
 
   return (
     <PublicPageShell>
-      <div className="mb-6">
-        <h1 className="text-3xl font-semibold text-text-primary">{survey.title}</h1>
-        {survey.description ? (
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{survey.description}</p>
-        ) : null}
-      </div>
       {questions.length > 0 ? (
-        <DynamicPublicResponseForm surveyId={survey.id} questions={questions} />
+        <DynamicPublicResponseForm
+          surveyId={survey.id}
+          questions={questions}
+          establishmentName={survey.company_name ?? null}
+          surveyTitle={survey.title}
+          surveyDescription={survey.description}
+        />
       ) : (
         <PublicResponseForm surveyId={survey.id} />
       )}
@@ -85,7 +85,7 @@ function PublicPageShell({ children }: { children: React.ReactNode }) {
           <BrandMark />
         </div>
         {children}
-        <p className="mt-8 text-center text-xs text-muted-foreground">
+        <p className="mt-8 text-center text-sm text-text-secondary">
           Powered by Kognis Insights
         </p>
       </div>

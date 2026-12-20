@@ -55,7 +55,14 @@ export default async function SurveyPreviewPage({ params }: SurveyPreviewPagePro
         ) : null}
 
         {questions.length > 0 ? (
-          <DynamicPublicResponseForm surveyId={survey.id} questions={questions} isPreview />
+          <DynamicPublicResponseForm
+            surveyId={survey.id}
+            questions={questions}
+            isPreview
+            establishmentName={company.name}
+            surveyTitle={survey.title}
+            surveyDescription={survey.description}
+          />
         ) : (
           <PublicResponseForm surveyId={survey.id} isPreview />
         )}

@@ -1,15 +1,20 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { ArrowLeft, Check, Gift } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { SubmissionCompletionCard } from "@/components/responses/submission-completion-card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getOrCreateAnonymousDeviceHash } from "@/lib/anonymous-device-hash";
+import {
+  validatePublicSurveyAnswers,
+  validatePublicSurveyQuestion,
+  type PublicSurveyFormValues,
+} from "@/lib/public-survey-validation";
 import { submitPublicSurveyResponse } from "@/lib/submission-gateway";
-import type { DynamicResponseValue } from "@/types/response";
 import type { IssuedRewardPayload } from "@/types/submission";
 import type { SurveyQuestion } from "@/types/survey-question";
 
@@ -17,16 +22,24 @@ type DynamicPublicResponseFormProps = {
   surveyId: string;
   questions: SurveyQuestion[];
   isPreview?: boolean;
+  establishmentName?: string | null;
+  surveyTitle?: string;
+  surveyDescription?: string | null;
 };
 
-type FormValues = Record<string, string>;
+const AUTO_ADVANCE_DELAY_MS = 300;
 
 export function DynamicPublicResponseForm({
   surveyId,
   questions,
   isPreview = false,
+  establishmentName = null,
+  surveyTitle,
+  surveyDescription = null,
 }: DynamicPublicResponseFormProps) {
-  const [values, setValues] = useState<FormValues>({});
+  const [values, setValues] = useState<PublicSurveyFormValues>({});
+  // -1 = abertura; 0..n-1 = pergunta atual
+  const [step, setStep] = useState(-1);
   const [submissionKey] = useState(() => createSubmissionKey());
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -34,24 +47,73 @@ export function DynamicPublicResponseForm({
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
   const [responseId, setResponseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const advanceTimer = useRef<number | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  const total = questions.length;
+  const question = step >= 0 ? questions[step] : null;
+  const isLastStep = step === total - 1;
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    },
+    [],
+  );
+
+  function goToStep(next: number) {
+    setError(null);
+    setStep(Math.max(-1, Math.min(next, total - 1)));
+  }
+
+  function updateValue(questionId: string, value: string) {
+    setValues((current) => ({ ...current, [questionId]: value }));
+    setError(null);
+  }
+
+  function handleSelect(current: SurveyQuestion, value: string) {
+    updateValue(current.id, value);
+
+    if (step < total - 1) {
+      if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = window.setTimeout(() => goToStep(step + 1), AUTO_ADVANCE_DELAY_MS);
+    }
+  }
+
+  function handleContinue() {
+    if (!question) return;
+
+    const validationError = validatePublicSurveyQuestion(question, values[question.id] ?? "");
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    goToStep(step + 1);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (isPreview) {
+    if (isPreview || isLoading) {
+      return;
+    }
+
+    const validation = validatePublicSurveyAnswers(questions, values);
+
+    if (validation.error) {
+      const errorIndex = questions.findIndex((item) => item.id === validation.errorQuestionId);
+      if (errorIndex >= 0) setStep(errorIndex);
+      setError(validation.error);
       return;
     }
 
     setError(null);
     setIsLoading(true);
-
-    const validation = validateAnswers(questions, values);
-
-    if (validation.error) {
-      setError(validation.error);
-      setIsLoading(false);
-      return;
-    }
 
     const result = await submitPublicSurveyResponse({
       surveyId,
@@ -76,13 +138,6 @@ export function DynamicPublicResponseForm({
     setIsLoading(false);
   }
 
-  function updateValue(questionId: string, value: string) {
-    setValues((current) => ({
-      ...current,
-      [questionId]: value,
-    }));
-  }
-
   if (isSubmitted) {
     return (
       <SubmissionCompletionCard
@@ -90,56 +145,153 @@ export function DynamicPublicResponseForm({
         completionMessage={completionMessage}
         surveyId={surveyId}
         responseId={responseId}
+        customerName={findCustomerName(questions, values)}
       />
     );
   }
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{isPreview ? "Preview da pesquisa" : "Responder pesquisa"}</CardTitle>
-        <CardDescription>
-          {isPreview
-            ? "Visualização administrativa. Nenhuma resposta será salva."
-            : "Responda as perguntas abaixo. Campos obrigatorios precisam ser preenchidos."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form className="space-y-5" onSubmit={handleSubmit}>
-          {questions.map((question) => (
-            <div key={question.id} className="space-y-2">
+      <CardContent className="px-5 py-6 sm:px-7">
+        <form onSubmit={handleSubmit} noValidate>
+          {step === -1 ? (
+            <div key="intro" className="survey-step-enter space-y-5 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+                <Gift className="h-7 w-7" />
+              </div>
+              <div className="space-y-2">
+                {establishmentName ? (
+                  <p className="text-sm font-semibold uppercase tracking-wide text-brand">
+                    {establishmentName}
+                  </p>
+                ) : null}
+                <h2
+                  ref={headingRef}
+                  tabIndex={-1}
+                  className="text-2xl font-bold leading-tight text-text-primary outline-none"
+                >
+                  {surveyTitle || "Como foi sua experiência hoje?"}
+                </h2>
+                <p className="text-base leading-6 text-text-secondary">
+                  {surveyDescription ||
+                    "Responda em menos de 1 minuto e ganhe um cupom para a próxima visita."}
+                </p>
+              </div>
+              {isPreview ? (
+                <p className="rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm font-medium text-success">
+                  Preview administrativo: nenhuma resposta será salva.
+                </p>
+              ) : null}
+              <Button
+                type="button"
+                className="h-12 w-full text-base"
+                onClick={() => goToStep(0)}
+              >
+                Começar
+              </Button>
+              <p className="text-sm text-text-muted">
+                {total} {total === 1 ? "pergunta rápida" : "perguntas rápidas"}
+              </p>
+            </div>
+          ) : question ? (
+            <div key={question.id} className="survey-step-enter space-y-5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => goToStep(step - 1)}
+                    aria-label="Voltar"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-border-strong bg-surface text-text-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                  <p className="text-sm font-semibold text-text-secondary" aria-live="polite">
+                    {step + 1} de {total}
+                  </p>
+                </div>
+                <div
+                  className="h-2 overflow-hidden rounded-full bg-brand-soft"
+                  role="progressbar"
+                  aria-valuemin={1}
+                  aria-valuemax={total}
+                  aria-valuenow={step + 1}
+                  aria-label={`Pergunta ${step + 1} de ${total}`}
+                >
+                  <div
+                    className="h-full rounded-full bg-brand transition-all duration-300"
+                    style={{ width: `${((step + 1) / total) * 100}%` }}
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1">
-                <Label htmlFor={`question-${question.id}`}>
-                  {question.title}
-                  {question.required ? <span className="text-brand"> *</span> : null}
-                </Label>
+                <h2
+                  ref={headingRef}
+                  tabIndex={-1}
+                  className="text-xl font-bold leading-snug text-text-primary outline-none"
+                >
+                  <Label htmlFor={`question-${question.id}`} className="text-xl font-bold">
+                    {question.title}
+                    {!question.required ? (
+                      <span className="font-semibold text-text-muted"> (opcional)</span>
+                    ) : null}
+                  </Label>
+                </h2>
                 {question.description ? (
-                  <p className="text-sm leading-6 text-muted-foreground">{question.description}</p>
+                  <p className="text-sm leading-6 text-text-secondary">{question.description}</p>
                 ) : null}
               </div>
+
               <QuestionField
                 question={question}
                 value={values[question.id] ?? ""}
                 onChange={(value) => updateValue(question.id, value)}
+                onSelect={(value) => handleSelect(question, value)}
               />
+
+              {error ? (
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
+                >
+                  {error}
+                </p>
+              ) : null}
+
+              {isPreview && isLastStep ? (
+                <p className="rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm font-medium text-success">
+                  Preview administrativo: o envio de respostas está desativado.
+                </p>
+              ) : isLastStep ? (
+                <Button type="submit" className="h-12 w-full text-base" disabled={isLoading}>
+                  {isLoading ? "Enviando..." : "Receber meu cupom"}
+                </Button>
+              ) : question.type === "rating" ||
+                question.type === "rating_10" ||
+                question.type === "single_choice" ? (
+                values[question.id] ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-12 w-full text-base"
+                    onClick={handleContinue}
+                  >
+                    Continuar
+                  </Button>
+                ) : null
+              ) : (
+                <Button
+                  type="button"
+                  className="h-12 w-full text-base"
+                  onClick={handleContinue}
+                >
+                  {!question.required && !(values[question.id] ?? "").trim()
+                    ? "Pular"
+                    : "Continuar"}
+                </Button>
+              )}
             </div>
-          ))}
-
-          {error ? (
-            <p className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
-              {error}
-            </p>
           ) : null}
-
-          {isPreview ? (
-            <p className="rounded-md border border-success/20 bg-success-soft px-3 py-2 text-sm text-success">
-              Preview administrativo: o envio de respostas está desativado.
-            </p>
-          ) : (
-            <Button className="w-full" type="submit" disabled={isLoading}>
-              {isLoading ? "Enviando..." : "Enviar resposta"}
-            </Button>
-          )}
         </form>
       </CardContent>
     </Card>
@@ -150,10 +302,12 @@ function QuestionField({
   question,
   value,
   onChange,
+  onSelect,
 }: {
   question: SurveyQuestion;
   value: string;
   onChange: (value: string) => void;
+  onSelect: (value: string) => void;
 }) {
   if (question.type === "long_text") {
     return (
@@ -161,30 +315,39 @@ function QuestionField({
         id={`question-${question.id}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-28 w-full rounded-md border border-input bg-surface px-3 py-2 text-base text-text-primary outline-none transition-colors placeholder:text-text-muted focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 md:text-sm"
+        placeholder="Conte rapidamente o que achou..."
+        className="min-h-28 w-full rounded-md border border-input bg-surface px-3 py-3 text-base text-text-primary outline-none transition-colors placeholder:text-text-muted focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
       />
     );
   }
 
   if (question.type === "single_choice") {
     return (
-      <div id={`question-${question.id}`} className="grid gap-2">
-        {question.options.map((option) => (
-          <label
-            key={option}
-            className="flex items-center gap-3 rounded-md border border-border bg-surface-muted px-3 py-3 text-sm text-text-primary"
-          >
-            <input
-              type="radio"
-              name={`question-${question.id}`}
-              value={option}
-              checked={value === option}
-              onChange={(event) => onChange(event.target.value)}
-              className="h-4 w-4 accent-kognis-teal"
-            />
-            {option}
-          </label>
-        ))}
+      <div id={`question-${question.id}`} className="grid gap-2" role="radiogroup">
+        {question.options.map((option) => {
+          const selected = value === option;
+          return (
+            <label
+              key={option}
+              className={`flex min-h-[52px] cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 text-base font-medium text-text-primary transition-colors ${
+                selected
+                  ? "border-brand bg-brand-soft"
+                  : "border-border bg-surface hover:border-border-strong"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`question-${question.id}`}
+                value={option}
+                checked={selected}
+                onChange={(event) => onSelect(event.target.value)}
+                className="sr-only"
+              />
+              <span className="flex-1">{option}</span>
+              {selected ? <Check className="h-5 w-5 shrink-0 text-brand" /> : null}
+            </label>
+          );
+        })}
       </div>
     );
   }
@@ -196,7 +359,9 @@ function QuestionField({
         options={[1, 2, 3, 4, 5]}
         columns={5}
         value={value}
-        onChange={onChange}
+        onSelect={onSelect}
+        lowLabel="Ruim"
+        highLabel="Excelente"
       />
     );
   }
@@ -208,7 +373,9 @@ function QuestionField({
         options={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
         columns={6}
         value={value}
-        onChange={onChange}
+        onSelect={onSelect}
+        lowLabel="Ruim"
+        highLabel="Excelente"
       />
     );
   }
@@ -223,6 +390,7 @@ function QuestionField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="voce@exemplo.com"
+        className="h-12 text-base"
       />
     );
   }
@@ -237,6 +405,7 @@ function QuestionField({
         value={value}
         onChange={(event) => onChange(formatPhone(event.target.value))}
         placeholder="(11) 91234-5678"
+        className="h-12 text-base"
       />
     );
   }
@@ -250,6 +419,7 @@ function QuestionField({
         value={value}
         onChange={(event) => onChange(sanitizeNumberInput(event.target.value))}
         placeholder="0"
+        className="h-12 text-base"
       />
     );
   }
@@ -262,7 +432,8 @@ function QuestionField({
         autoComplete="name"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Seu nome completo"
+        placeholder="Ex.: Ana Silva"
+        className="h-12 text-base"
       />
     );
   }
@@ -272,6 +443,7 @@ function QuestionField({
       id={`question-${question.id}`}
       value={value}
       onChange={(event) => onChange(event.target.value)}
+      className="h-12 text-base"
     />
   );
 }
@@ -281,44 +453,56 @@ function RatingField({
   options,
   columns,
   value,
-  onChange,
+  onSelect,
+  lowLabel,
+  highLabel,
 }: {
   questionId: string;
   options: number[];
   columns: number;
   value: string;
-  onChange: (value: string) => void;
+  onSelect: (value: string) => void;
+  lowLabel: string;
+  highLabel: string;
 }) {
   return (
-    <div
-      id={`question-${questionId}`}
-      className="grid gap-2"
-      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-    >
-      {options.map((option) => {
-        const optionValue = String(option);
+    <div className="space-y-2">
+      <div
+        id={`question-${questionId}`}
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        role="radiogroup"
+      >
+        {options.map((option) => {
+          const optionValue = String(option);
+          const selected = value === optionValue;
 
-        return (
-          <label
-            key={option}
-            className={`flex h-11 items-center justify-center rounded-md border text-sm font-semibold transition-colors ${
-              value === optionValue
-                ? "border-brand bg-brand-soft text-text-primary"
-                : "border-border bg-surface-muted text-text-secondary"
-            }`}
-          >
-            <input
-              type="radio"
-              name={`question-${questionId}`}
-              value={optionValue}
-              checked={value === optionValue}
-              onChange={(event) => onChange(event.target.value)}
-              className="sr-only"
-            />
-            {option}
-          </label>
-        );
-      })}
+          return (
+            <label
+              key={option}
+              className={`flex h-14 cursor-pointer items-center justify-center rounded-xl border-2 text-lg font-bold transition-colors ${
+                selected
+                  ? "border-brand bg-brand text-brand-foreground"
+                  : "border-border bg-surface text-text-primary hover:border-border-strong"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`question-${questionId}`}
+                value={optionValue}
+                checked={selected}
+                onChange={(event) => onSelect(event.target.value)}
+                className="sr-only"
+              />
+              {option}
+            </label>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between text-sm font-medium text-text-secondary">
+        <span>{lowLabel}</span>
+        <span>{highLabel}</span>
+      </div>
     </div>
   );
 }
@@ -362,124 +546,6 @@ function sanitizeNumberInput(value: string): string {
   return `${integerPart}.${decimalParts.join("")}`;
 }
 
-function validateAnswers(questions: SurveyQuestion[], values: FormValues) {
-  const answers: Record<string, DynamicResponseValue> = {};
-
-  for (const question of questions) {
-    const rawValue = values[question.id] ?? "";
-    const value = rawValue.trim();
-
-    if (question.required && !value) {
-      return {
-        answers,
-        error: `Responda a pergunta obrigatória: ${question.title}.`,
-      };
-    }
-
-    if (!value) {
-      continue;
-    }
-
-    if (question.type === "single_choice") {
-      if (!question.options.includes(value)) {
-        return {
-          answers,
-          error: `Escolha uma opção válida para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = value;
-      continue;
-    }
-
-    if (question.type === "rating") {
-      const rating = Number(value);
-
-      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-        return {
-          answers,
-          error: `Escolha uma nota de 1 a 5 para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = rating;
-      continue;
-    }
-
-    if (question.type === "rating_10") {
-      const rating = Number(value);
-
-      if (!Number.isInteger(rating) || rating < 0 || rating > 10) {
-        return {
-          answers,
-          error: `Escolha uma nota de 0 a 10 para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = rating;
-      continue;
-    }
-
-    if (question.type === "email") {
-      if (!isValidEmail(value)) {
-        return {
-          answers,
-          error: `Informe um e-mail válido para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = value;
-      continue;
-    }
-
-    if (question.type === "phone") {
-      const digits = value.replace(/\D/g, "");
-
-      if (digits.length < 10 || digits.length > 11) {
-        return {
-          answers,
-          error: `Informe um telefone válido com DDD para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = digits;
-      continue;
-    }
-
-    if (question.type === "number") {
-      const number = Number(value);
-
-      if (!Number.isFinite(number)) {
-        return {
-          answers,
-          error: `Informe um número válido para: ${question.title}.`,
-        };
-      }
-
-      answers[question.id] = number;
-      continue;
-    }
-
-    answers[question.id] = value;
-  }
-
-  return {
-    answers,
-    error: null,
-  };
-}
-
-function isValidEmail(value: string): boolean {
-  const email = value.trim();
-
-  if (email.length > 254) {
-    return false;
-  }
-
-  // Validação de formato básico e seguro, sem verificar existência do domínio.
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
 function createSubmissionKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -488,3 +554,7 @@ function createSubmissionKey(): string {
   return `sub_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
+function findCustomerName(questions: SurveyQuestion[], values: PublicSurveyFormValues): string {
+  const nameQuestion = questions.find((question) => question.type === "full_name");
+  return nameQuestion ? (values[nameQuestion.id] ?? "").trim() : "";
+}

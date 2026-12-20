@@ -173,13 +173,13 @@ export function AuthCard({ mode }: AuthCardProps) {
               </p>
 
               {message ? (
-                <p className="rounded-md border border-kognis-teal/30 bg-kognis-teal/10 px-3 py-2 text-sm text-white">
+                <p className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900">
                   {message}
                 </p>
               ) : null}
 
               {error ? (
-                <p className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
+                <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
                   {error}
                 </p>
               ) : null}
@@ -215,7 +215,7 @@ export function AuthCard({ mode }: AuthCardProps) {
           </CardHeader>
           <CardContent>
             {isSignup && pilotHandoff ? (
-              <p className="mb-4 rounded-md border border-kognis-teal/30 bg-kognis-teal/10 px-3 py-2 text-sm leading-6 text-white">
+              <p className="mb-4 rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-medium leading-6 text-teal-900">
                 Você entrou para o piloto gratuito com o{" "}
                 <strong>{pilotHandoff.restaurant}</strong>. Crie a conta para
                 configurar o QR na mesa, a pesquisa e o cupom de retorno — os
@@ -247,12 +247,12 @@ export function AuthCard({ mode }: AuthCardProps) {
                 />
               </div>
               {error ? (
-                <p className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
+                <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
                   {error}
                 </p>
               ) : null}
               {message ? (
-                <p className="rounded-md border border-kognis-teal/30 bg-kognis-teal/10 px-3 py-2 text-sm text-white">
+                <p className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900">
                   {message}
                 </p>
               ) : null}
