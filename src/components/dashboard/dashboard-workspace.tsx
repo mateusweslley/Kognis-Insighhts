@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { getDashboards } from "@/lib/dashboards";
 import { createDashboardFromTemplate, internalDashboardTemplates } from "@/lib/dashboard-templates";
+import { dashboardSelectLabels } from "@/lib/dashboard-widget-presentation";
 import type { Dashboard } from "@/types/dashboard";
 import type { Survey } from "@/types/survey";
 
@@ -135,9 +136,9 @@ export function DashboardWorkspace({
               aria-label="Selecionar dashboard"
             >
               <option value={OVERVIEW_ID}>Visão geral</option>
-              {dashboards.map((dashboard) => (
+              {dashboards.map((dashboard, index) => (
                 <option key={dashboard.id} value={dashboard.id}>
-                  {dashboard.name}
+                  {dashboardSelectLabels(dashboards)[index]}
                 </option>
               ))}
             </Select>

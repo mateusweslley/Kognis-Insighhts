@@ -25,7 +25,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 
 import type { MetricResult, MetricSegment } from "@/lib/dashboard-metric-resolver";
 import { metricTone, type WidgetTone } from "@/lib/dashboard-widget-presentation";
@@ -108,29 +108,7 @@ function metricIcon(metricType?: DashboardMetric): React.ReactNode {
 export function WidgetRenderer({ metric, visualization, metricType }: WidgetRendererProps) {
   if (metric.kind === "kpi") return <KpiRenderer metric={metric} metricType={metricType} />;
 
-  if (metric.kind === "comments") {
-    return (
-      <div className="flex h-full flex-col">
-        {metric.insight ? <InsightLine>{metric.insight}</InsightLine> : null}
-        <div className="mt-3 space-y-3">
-          {metric.items.length ? (
-            metric.items.map((item, i) => (
-              <blockquote
-                key={`${item.createdAt}-${i}`}
-                className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary"
-              >
-                “{item.text}”
-                <footer className="mt-1 text-xs text-muted-foreground">{formatDate(item.createdAt)}</footer>
-              </blockquote>
-            ))
-          ) : (
-            <EmptyText>Ainda não há comentários. Eles aparecem aqui assim que os clientes escreverem.</EmptyText>
-          )}
-        </div>
-        <SampleNote sampleSize={metric.sampleSize} confidenceLabel={metric.confidenceLabel} />
-      </div>
-    );
-  }
+  if (metric.kind === "comments") return <CommentsRenderer metric={metric} />;
 
   if (metric.kind === "distribution") {
     const data = metric.labels.map((label, index) => ({
@@ -195,7 +173,7 @@ export function WidgetRenderer({ metric, visualization, metricType }: WidgetRend
                 <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 12)} />
-                  <YAxis allowDecimals={false} />
+                  <YAxis allowDecimals={false} domain={[0, "auto"]} tickCount={5} />
                   <Tooltip formatter={(value) => [formatMetricValue(Number(value)), metric.unit ?? "Valor"]} />
                   <Bar dataKey="value" fill="#7c3aed" radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -203,9 +181,9 @@ export function WidgetRenderer({ metric, visualization, metricType }: WidgetRend
                 <LineChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 12)} />
-                  <YAxis allowDecimals={false} />
+                  <YAxis allowDecimals={false} domain={[0, "auto"]} tickCount={5} />
                   <Tooltip formatter={(value) => [formatMetricValue(Number(value)), metric.unit ?? "Valor"]} />
-                  <Line type="monotone" dataKey="value" stroke="#7c3aed" strokeWidth={2.5} dot={false} />
+                  <Line type="linear" dataKey="value" stroke="#7c3aed" strokeWidth={2.5} dot={{ r: 2.5 }} />
                 </LineChart>
               )}
             </ResponsiveContainer>
@@ -267,6 +245,40 @@ export function WidgetRenderer({ metric, visualization, metricType }: WidgetRend
   return null;
 }
 
+function CommentsRenderer({ metric }: { metric: Extract<MetricResult, { kind: "comments" }> }) {
+  const [visibleCount, setVisibleCount] = React.useState(8);
+  const visible = metric.items.slice(0, visibleCount);
+  const hidden = metric.sampleSize - visible.length;
+  return (
+    <div className="flex h-full flex-col">
+      {metric.insight ? <InsightLine>{metric.insight}</InsightLine> : null}
+      <div className="mt-3 space-y-3">
+        {visible.length ? visible.map((item, i) => (
+          <blockquote key={`${item.createdAt}-${i}`} className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
+            “{item.text}”
+            <footer className="mt-1 text-xs text-muted-foreground">{formatDate(item.createdAt)}</footer>
+          </blockquote>
+        )) : <EmptyText>Ainda não há comentários. Eles aparecem aqui assim que os clientes escreverem.</EmptyText>}
+      </div>
+      {metric.sampleSize > visible.length ? (
+        <p className="mt-3 text-xs font-medium text-muted-foreground">
+          Mostrando {visible.length} de {metric.sampleSize} comentários, do mais recente ao mais antigo.
+        </p>
+      ) : null}
+      {hidden > 0 && visibleCount < metric.items.length ? (
+        <button type="button" onClick={() => setVisibleCount((count) => count + 8)} className="mt-2 self-start text-sm font-semibold text-brand hover:underline">
+          Ver mais comentários
+        </button>
+      ) : visibleCount > 8 ? (
+        <button type="button" onClick={() => setVisibleCount(8)} className="mt-2 self-start text-sm font-semibold text-brand hover:underline">
+          Ver menos
+        </button>
+      ) : null}
+      <SampleNote sampleSize={metric.sampleSize} confidenceLabel={metric.confidenceLabel} />
+    </div>
+  );
+}
+
 function KpiRenderer({
   metric,
   metricType,
@@ -315,7 +327,7 @@ function KpiRenderer({
       {metric.sparkline?.length ? <Sparkline points={metric.sparkline} tone={tone} /> : null}
 
       {metric.interpretation ? (
-        <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
+        <p className="mt-4 whitespace-normal break-words rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-text-secondary">
           {metric.interpretation}
         </p>
       ) : null}

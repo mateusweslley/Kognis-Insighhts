@@ -63,3 +63,16 @@ recomendadas primeiro, avançadas depois.
   pede SQL/RPC/cache.
 - Causa/retorno/comentário seguem reconhecidos por título/topic até os
   papéis explícitos de pergunta existirem.
+
+## Correções do teste do preview
+
+- Evolução de volume usa a mesma série diária local da mini-evolução do KPI,
+  com zeros nos dias sem resposta e pico diário explícito (semanal acima de
+  92 dias); a linha não usa suavização que pareça acumulado.
+- Títulos legados genéricos (“Análise”, “metricas”, “Opção”, “comentarios”…)
+  são exibidos pelo nome semântico da análise sem apagar o título salvo;
+  o builder sugere esse nome ao salvar. Dashboards homônimos ganham a data
+  de criação no seletor.
+- Comentários indicam “Mostrando X de Y” e têm “Ver mais”.
+- A Visão geral não refaz a busca ao receber o snapshot, então
+  “Atualizando indicadores…” não persiste após carregar.

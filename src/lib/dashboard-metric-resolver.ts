@@ -7,7 +7,6 @@ import {
   computeNps,
   computeNumericStats,
   computeRatingStats,
-  computeResponseVolumeOverTime,
   computeTopicMetrics,
   type TopicEntry,
 } from "@/lib/metrics/metrics-engine";
@@ -142,7 +141,7 @@ export function resolveMetric(
       });
     }
     case "average_trend": return resolveAverageTrend(widget,data);
-    case "recent_comments": { const entries=(widget.question_id ? data.entriesByQuestion?.get(widget.question_id) ?? [] : []).filter(e=>typeof e.value==="string"&&e.value.trim()); return {kind:"comments",items:[...entries].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,8).map(e=>({text:String(e.value),createdAt:e.createdAt})),sampleSize:entries.length,confidenceLabel:classifyConfidence(entries.length).label,insight:entries.length?`${entries.length} ${entries.length===1?"comentário":"comentários"} para leitura qualitativa, do mais recente ao mais antigo.`:"Ainda não há comentários nesta pergunta."}; }
+    case "recent_comments": { const entries=(widget.question_id ? data.entriesByQuestion?.get(widget.question_id) ?? [] : []).filter(e=>typeof e.value==="string"&&e.value.trim()); return {kind:"comments",items:[...entries].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,50).map(e=>({text:String(e.value),createdAt:e.createdAt})),sampleSize:entries.length,confidenceLabel:classifyConfidence(entries.length).label,insight:entries.length?`${entries.length} ${entries.length===1?"comentário":"comentários"} para leitura qualitativa, do mais recente ao mais antigo.`:"Ainda não há comentários nesta pergunta."}; }
     case "top_terms": return resolveTopTerms(widget,data);
 
     default:
@@ -358,7 +357,7 @@ function resolveNps(
     detail: stats.count
       ? `Média ${formatNumber(average)}/10${classification ? ` · leitura ${classification.label.toLowerCase()}` : ""}`
       : undefined,
-    interpretation: classification?.insight,
+    interpretation: classification ? npsInterpretation(classification.band) : undefined,
     segments: npsSegments(stats),
     questionTitle: question?.title,
   });
@@ -416,18 +415,47 @@ function countKpi(
 }
 
 function volumeTrend(timestamps: string[], unit: string): MetricResult {
-  const points = computeResponseVolumeOverTime(timestamps, "day");
-  const total = points.reduce((sum, point) => sum + point.value, 0);
-  const peak = [...points].sort((a, b) => b.value - a.value)[0];
+  // Mesma série diária local (America/Fortaleza) da mini-evolução do KPI de
+  // respostas, com zeros nos dias sem resposta: sem isso o bucket UTC
+  // deslocava o pico de dia e a linha suave parecia acumulado.
+  const counts = new Map<string, number>();
+  for (const timestamp of timestamps) {
+    if (!Number.isFinite(Date.parse(timestamp))) continue;
+    const key = localDateKey(timestamp);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const days = [...counts.keys()].sort();
+  const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
+  if (!days.length) {
+    return {
+      kind: "trend", points: [], sampleSize: 0,
+      confidenceLabel: classifyConfidence(0).label, unit,
+      insight: `Ainda não há ${unit} para mostrar evolução.`,
+    };
+  }
+  const first = days[0];
+  const last = days[days.length - 1];
+  const spanDays = Math.round((Date.parse(`${last}T12:00:00Z`) - Date.parse(`${first}T12:00:00Z`)) / 86_400_000) + 1;
+  const bucketDays = spanDays > 92 ? 7 : 1;
+  const points: Array<{ period: string; value: number }> = [];
+  for (let offset = 0; offset < spanDays; offset += bucketDays) {
+    const period = addDays(first, offset);
+    let value = 0;
+    for (let day = 0; day < bucketDays && offset + day < spanDays; day += 1) {
+      value += counts.get(addDays(first, offset + day)) ?? 0;
+    }
+    points.push({ period, value });
+  }
+  const peak = [...points].sort((a, b) => b.value - a.value || a.period.localeCompare(b.period))[0];
   return {
     kind: "trend",
     points,
     sampleSize: total,
     confidenceLabel: classifyConfidence(total).label,
     unit,
-    insight: peak
-      ? `${total} ${unit} no total · pico de ${peak.value} em ${formatDate(peak.period)}.`
-      : `Ainda não há ${unit} para mostrar evolução.`,
+    insight: bucketDays === 7
+      ? `${total} ${unit} no total · pico semanal de ${peak.value} na semana de ${formatDate(peak.period)}.`
+      : `${total} ${unit} no total · pico diário de ${peak.value} em ${formatDate(peak.period)}.`,
   };
 }
 
@@ -540,3 +568,13 @@ function resolvePerception(widget:DashboardWidget,data:ExtractedResponseData,que
 function resolveNpsShare(widget:DashboardWidget,data:ExtractedResponseData,questions:SurveyQuestion[]):MetricResult{const v=numericValues(widget,data,questions); if(!v.length)return kpi(widget,null,0,"percent",{questionTitle:questionTitle(widget,questions)}); const stats=computeNps(v); const count=widget.metric==="promoters_percent"?stats.promoters:widget.metric==="passives_percent"?stats.passives:stats.detractors; const range=widget.metric==="promoters_percent"?"notas 9–10":widget.metric==="passives_percent"?"notas 7–8":"notas 0–6"; if(widget.visualization==="bar"){const segments=npsSegments(stats); return {kind:"distribution",labels:segments.map(s=>s.label),values:segments.map(s=>s.count),percentages:segments.map(s=>s.percent/100),total:stats.count,sampleSize:stats.count,confidenceLabel:classifyConfidence(stats.count).label,insight:`NPS ${stats.score!==null&&stats.score>0?"+":""}${stats.score??"—"} · ${count} de ${stats.count} respostas em ${range}.`};} return kpi(widget,count/v.length*100,v.length,"percent",{detail:`${count} de ${v.length} respostas em ${range} · NPS ${stats.score!==null&&stats.score>0?"+":""}${stats.score??"—"}`,interpretation:widget.metric==="promoters_percent"?"Clientes mais propensos a recomendar a casa.":widget.metric==="passives_percent"?"Satisfeitos, mas ainda sem entusiasmo para recomendar.":"Clientes insatisfeitos que podem afastar outros.",segments:npsSegments(stats),questionTitle:questionTitle(widget,questions)});}
 function resolveAverageTrend(widget:DashboardWidget,data:ExtractedResponseData):MetricResult{const entries=widget.question_id?data.entriesByQuestion?.get(widget.question_id)??[]:[]; const groups=new Map<string,number[]>(); for(const e of entries){const n=Number(e.value); if(!Number.isFinite(n))continue; const key=localDateKey(e.createdAt); groups.set(key,[...(groups.get(key)??[]),n]);} const points=[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([period,v])=>({period,value:v.reduce((a,b)=>a+b,0)/v.length})); const sample=[...groups.values()].reduce((sum,v)=>sum+v.length,0); const first=points[0],last=points[points.length-1]; return {kind:"trend",points,sampleSize:sample,confidenceLabel:classifyConfidence(sample).label,unit:"média",insight:first&&last?points.length>1?`Média de ${formatNumber(first.value)} em ${formatDate(first.period)} para ${formatNumber(last.value)} em ${formatDate(last.period)}.`:`Média ${formatNumber(last.value)} em ${formatDate(last.period)}.`:"Ainda não há respostas para mostrar a evolução da média."};}
 function resolveTopTerms(widget:DashboardWidget,data:ExtractedResponseData):MetricResult{const stop=new Set(["para","como","muito","mais","estava","está","com","uma","que","não","foi","por","dos","das","era","sou","minha","meu"]); const counts=new Map<string,number>(); let sample=0; for(const raw of values(widget,data)){if(typeof raw!=="string"||!raw.trim())continue;sample++; for(const term of raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^a-z0-9]+/).filter(t=>t.length>3&&!stop.has(t))) counts.set(term,(counts.get(term)??0)+1);} const rows=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,10); return {kind:"distribution",labels:rows.map(r=>r[0]),values:rows.map(r=>r[1]),percentages:rows.map(r=>sample?r[1]/sample:0),total:sample,emptyMessage:"Ainda não há comentários para analisar.",sampleSize:sample,confidenceLabel:classifyConfidence(sample).label,insight:rows[0]?`“${rows[0][0]}” é o termo mais citado, em ${rows[0][1]} comentários.`:"Ainda não há comentários para analisar."};}
+
+function npsInterpretation(band: string): string {
+  switch (band) {
+    case "critical": return "Detratores superam promotores: priorize as causas das notas baixas.";
+    case "attention": return "Faixa baixa: reduza detratores para sair da zona de atenção.";
+    case "good": return "Faixa positiva: promotores superam detratores, mas ainda há espaço para reduzir detratores.";
+    case "very_good": return "Faixa muito boa: a maioria recomenda a casa; siga reduzindo detratores.";
+    default: return "Faixa excelente: clientes encantados e propensos a recomendar a casa.";
+  }
+}

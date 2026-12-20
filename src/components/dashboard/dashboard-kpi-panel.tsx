@@ -72,6 +72,7 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
   const [loadState, setLoadState] = useState<DashboardKpiLoadState>("loading");
   const [retryAttempt, setRetryAttempt] = useState(0);
   const periodStateRef = useRef(periodState);
+  const snapshotRef = useRef<DashboardKpiSnapshot | null>(null);
   const appliedQuery = useMemo(() => buildDashboardPeriodQuery(periodState), [periodState]);
   const isStale = snapshot !== null && snapshotQuery !== appliedQuery;
   const invalidCustomPeriod = customPeriodError(periodState, today);
@@ -116,17 +117,17 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
 
   useEffect(() => {
     if (invalidCustomPeriod) {
-      setLoadState(snapshot ? "ready" : "error");
+      setLoadState(snapshotRef.current ? "ready" : "error");
       return;
     }
     let active = true;
     setLoadState("loading");
     void loadDashboardKpiSnapshot(appliedQuery).then(
-      (data) => { if (active) { setSnapshot(data); setSnapshotQuery(appliedQuery); setLoadState("ready"); } },
+      (data) => { if (active) { snapshotRef.current = data; setSnapshot(data); setSnapshotQuery(appliedQuery); setLoadState("ready"); } },
       () => { if (active) setLoadState("error"); },
     );
     return () => { active = false; };
-  }, [invalidCustomPeriod, retryAttempt, appliedQuery, snapshot]);
+  }, [invalidCustomPeriod, retryAttempt, appliedQuery]);
 
   const kpis = snapshot?.kpis ?? null;
   const insights = kpis?.current.insights ?? null;

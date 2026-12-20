@@ -31,6 +31,8 @@ import {
 import { loadMetricData, type LoadedMetricData } from "@/lib/dashboard-metric-loader";
 import { resolveMetric } from "@/lib/dashboard-metric-resolver";
 import {
+  displayWidgetTitle,
+  isGenericWidgetTitle,
   recommendedWidgetSize,
   widgetGridClasses,
   widgetSizeById,
@@ -206,6 +208,7 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
             <WidgetCard
               key={widget.id}
               widget={widget}
+              displayTitle={widgetDisplayTitles(widgets)[index]}
               widgets={widgets}
               index={index}
               highlighted={highlightedWidgetId === widget.id}
@@ -224,8 +227,22 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
   );
 }
 
+function widgetDisplayTitles(widgets: DashboardWidget[]): string[] {
+  const titles = widgets.map((widget) => displayWidgetTitle(widget.title, widget.metric));
+  const counts = new Map<string, number>();
+  for (const title of titles) counts.set(title, (counts.get(title) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return titles.map((title) => {
+    if ((counts.get(title) ?? 0) < 2) return title;
+    const occurrence = (seen.get(title) ?? 0) + 1;
+    seen.set(title, occurrence);
+    return `${title} (${occurrence})`;
+  });
+}
+
 function WidgetCard({
   widget,
+  displayTitle,
   widgets,
   index,
   highlighted,
@@ -235,6 +252,7 @@ function WidgetCard({
   onEdit,
 }: {
   widget: DashboardWidget;
+  displayTitle: string;
   widgets: DashboardWidget[];
   index: number;
   highlighted?: boolean;
@@ -290,14 +308,14 @@ function WidgetCard({
 
   return (
     <Card
-      className={`${widgetGridClasses(size)} flex flex-col overflow-hidden shadow-subtle transition ${
+      className={`${widgetGridClasses(size)} flex flex-col shadow-subtle transition ${
         highlighted ? "ring-2 ring-brand ring-offset-2" : ""
       } ${editing ? "border-brand/30" : ""}`}
     >
       <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
         <div className="min-w-0">
-          <CardTitle className="truncate text-base">{widget.title}</CardTitle>
-          <CardDescription className="mt-0.5 truncate text-xs">
+          <CardTitle className="line-clamp-2 break-words text-base" title={displayTitle}>{displayTitle}</CardTitle>
+          <CardDescription className="mt-0.5 line-clamp-2 break-words text-xs" title={surveyTitle ?? undefined}>
             {surveyTitle ?? "Pesquisa não selecionada"}
             {editing ? ` · tamanho ${size.label}` : ""}
           </CardDescription>
@@ -397,7 +415,7 @@ function WidgetForm({
   const [visualization, setVisualization] = useState<DashboardVisualization>(
     widget?.visualization ?? "kpi",
   );
-  const [title, setTitle] = useState(widget?.title ?? "");
+  const [title, setTitle] = useState(widget && !isGenericWidgetTitle(widget.title) ? widget.title : "");
   const [sizeId, setSizeId] = useState<WidgetSizeId>(
     widget
       ? widgetSizeFromDimensions(widget.width, widget.height).id
@@ -545,10 +563,10 @@ function WidgetForm({
               {!sizeTouched ? " (recomendado)" : ""}
             </span>
           </div>
-          <Card className={`${widgetGridClasses(widgetSizeById(sizeId))} flex flex-col overflow-hidden shadow-subtle`}>
+          <Card className={`${widgetGridClasses(widgetSizeById(sizeId))} flex flex-col shadow-subtle`}>
             <CardHeader className="pb-2">
-              <CardTitle className="truncate text-base">{previewTitle}</CardTitle>
-              <CardDescription className="mt-0.5 truncate text-xs">
+              <CardTitle className="line-clamp-2 break-words text-base" title={previewTitle}>{previewTitle}</CardTitle>
+              <CardDescription className="mt-0.5 line-clamp-2 break-words text-xs">
                 {surveys.find((survey) => survey.id === surveyId)?.title ?? "Selecione uma pesquisa"}
                 {selectedQuestion ? ` · ${selectedQuestion.title}` : " · nível da pesquisa"}
               </CardDescription>
@@ -688,7 +706,7 @@ function WidgetForm({
             id="widget-title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Ex: Média de satisfação"
+            placeholder={selectedMetricOption ? `Ex: ${selectedMetricOption.label}` : "Ex: Média de satisfação"}
           />
         </div>
 

@@ -6,6 +6,7 @@
 // para o canvas e para os templates — sem schema novo (width/height já
 // existem em dashboard_widgets).
 
+import { dashboardMetricLabels } from "@/lib/dashboard-metric-compat";
 import type { DashboardMetric, DashboardVisualization } from "@/types/dashboard";
 
 export type WidgetSizeId = "compact" | "standard" | "wide" | "tall" | "feature";
@@ -110,6 +111,59 @@ export function widgetGridClasses(size: WidgetSize): string {
   const minHeight =
     size.height >= 3 ? "min-h-[30rem]" : size.height === 2 ? "min-h-[21rem]" : "min-h-[13.5rem]";
   return `${width} ${minHeight}`.trim();
+}
+
+const genericWidgetTitles = new Set([
+  "", "analise", "metrica", "metricas", "opcao", "opcoes", "comentario",
+  "comentarios", "resposta", "respostas", "avaliacao", "evolucao",
+  "nova analise", "novo widget", "widget", "dashboard", "kpi",
+  "indicador", "grafico", "tabela", "sem titulo",
+]);
+
+function normalizeTitle(value: string): string {
+  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+}
+
+/** Título legado genérico não é apagado do banco: a exibição usa o nome
+ * semântico da análise e o builder sugere esse nome ao salvar. Título
+ * personalizado útil é preservado exatamente como o usuário escreveu. */
+export function isGenericWidgetTitle(title: string | null | undefined): boolean {
+  return genericWidgetTitles.has(normalizeTitle(title ?? ""));
+}
+
+export function displayWidgetTitle(
+  title: string | null | undefined,
+  metric: DashboardMetric,
+): string {
+  const trimmed = title?.trim() ?? "";
+  return isGenericWidgetTitle(trimmed) ? dashboardMetricLabels[metric] : trimmed;
+}
+
+/** Rótulos do seletor: dashboards homônimos ganham data de criação (ou
+ * número, se a data também coincidir) sem renomear nada no banco. */
+export function dashboardSelectLabels(
+  dashboards: Array<{ name: string; created_at?: string | null }>,
+): string[] {
+  const counts = new Map<string, number>();
+  for (const dashboard of dashboards) {
+    const key = normalizeTitle(dashboard.name);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return dashboards.map((dashboard) => {
+    const key = normalizeTitle(dashboard.name);
+    if ((counts.get(key) ?? 0) < 2) return dashboard.name;
+    const occurrence = (seen.get(key) ?? 0) + 1;
+    seen.set(key, occurrence);
+    const created = dashboard.created_at ? new Date(dashboard.created_at) : null;
+    if (created && Number.isFinite(created.getTime())) {
+      const date = new Intl.DateTimeFormat("pt-BR", {
+        day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Fortaleza",
+      }).format(created);
+      return `${dashboard.name} · criado em ${date}`;
+    }
+    return `${dashboard.name} (${occurrence})`;
+  });
 }
 
 export type WidgetTone = "brand" | "success" | "warning" | "danger" | "neutral";

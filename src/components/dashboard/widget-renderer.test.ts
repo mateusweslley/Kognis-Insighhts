@@ -180,3 +180,23 @@ describe("WidgetRenderer KPI rico", () => {
     expect(markup).toContain("+80%");
   });
 });
+
+describe("WidgetRenderer comentários truncados", () => {
+  it("indica quantos comentários estão visíveis e oferece ver mais", () => {
+    const metric: MetricResult = {
+      kind: "comments",
+      items: Array.from({ length: 21 }, (_, i) => ({
+        text: `comentário ${i}`,
+        createdAt: "2026-10-14T12:00:00.000Z",
+      })),
+      sampleSize: 21,
+      confidenceLabel: "Baixa",
+      insight: "21 comentários para leitura qualitativa.",
+    };
+    const markup = renderToStaticMarkup(
+      createElement(WidgetRenderer, { metric, visualization: "table", metricType: "recent_comments" }),
+    );
+    expect(markup).toContain("Mostrando 8 de 21 comentários");
+    expect(markup).toContain("Ver mais comentários");
+  });
+});

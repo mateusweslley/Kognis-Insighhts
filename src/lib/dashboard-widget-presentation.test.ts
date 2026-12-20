@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dashboardSelectLabels,
+  displayWidgetTitle,
   metricTone,
   recommendedWidgetSize,
   widgetSizeFromDimensions,
@@ -40,5 +42,27 @@ describe("cor semântica", () => {
     expect(metricTone("detractors_percent", 8)).toBe("success");
     expect(metricTone("response_count", 14)).toBe("brand");
     expect(metricTone("nps", null)).toBe("neutral");
+  });
+});
+
+describe("títulos legados e dashboards homônimos", () => {
+  it("título genérico vira nome semântico; título útil é preservado", () => {
+    expect(displayWidgetTitle("metricas", "nps")).toBe("NPS");
+    expect(displayWidgetTitle("Análise", "average")).toBe("Média");
+    expect(displayWidgetTitle("comentarios", "recent_comments")).toBe("Comentários recentes");
+    expect(displayWidgetTitle("Opção", "distribution")).toBe("Distribuição");
+    expect(displayWidgetTitle("Satisfação da entrega", "average")).toBe("Satisfação da entrega");
+  });
+
+  it("dashboards homônimos ganham data de criação no seletor", () => {
+    expect(dashboardSelectLabels([
+      { name: "Satisfação do cliente", created_at: "2026-10-01T12:00:00.000Z" },
+      { name: "Satisfação do cliente", created_at: "2026-10-15T12:00:00.000Z" },
+      { name: "Meu dashboard", created_at: "2026-10-20T12:00:00.000Z" },
+    ])).toEqual([
+      "Satisfação do cliente · criado em 01/10/2026",
+      "Satisfação do cliente · criado em 15/10/2026",
+      "Meu dashboard",
+    ]);
   });
 });
