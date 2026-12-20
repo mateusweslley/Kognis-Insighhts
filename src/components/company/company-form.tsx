@@ -148,13 +148,13 @@ export function CompanyForm({ mode, company }: CompanyFormProps) {
               segment: event.target.value as CompanyFormState["segment"],
             }))
           }
-          className="flex h-11 w-full rounded-md border border-white/10 bg-white/[0.055] px-3 py-2 text-base text-white outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 md:text-sm"
+          className="flex h-11 w-full rounded-md border border-input bg-surface px-3 py-2 text-base text-text-primary outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 md:text-sm"
         >
-          <option value="" className="bg-kognis-cyber text-white">
+          <option value="" className="bg-surface text-text-primary">
             Selecione um segmento
           </option>
           {companySegments.map((segmentOption) => (
-            <option key={segmentOption} value={segmentOption} className="bg-kognis-cyber text-white">
+            <option key={segmentOption} value={segmentOption} className="bg-surface text-text-primary">
               {segmentOption}
             </option>
           ))}
