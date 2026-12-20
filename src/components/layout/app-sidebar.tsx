@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Rocket } from "lucide-react";
+
 import { LogoutButton } from "@/components/layout/logout-button";
 import { BrandMark } from "@/components/marketing/brand-mark";
 import { panelNavigation } from "@/constants/navigation";
@@ -14,9 +16,10 @@ type AppSidebarProps = {
   companyName?: string;
   className?: string;
   onNavigate?: () => void;
+  showPilotos?: boolean;
 };
 
-export function AppSidebar({ companyName, className, onNavigate }: AppSidebarProps) {
+export function AppSidebar({ companyName, className, onNavigate, showPilotos = false }: AppSidebarProps) {
   const pathname = usePathname();
   const primaryItems = panelNavigation.filter((item) =>
     ["/dashboard", "/pesquisas", "/respostas"].includes(item.href),
@@ -47,6 +50,23 @@ export function AppSidebar({ companyName, className, onNavigate }: AppSidebarPro
 
       <nav className="mt-8 space-y-6">
         <NavigationGroup items={primaryItems} pathname={pathname} onNavigate={onNavigate} />
+        {showPilotos ? (
+          <div className="border-t border-border pt-5">
+            <Link
+              href="/pilotos"
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-text-secondary transition-colors",
+                pathname.startsWith("/pilotos")
+                  ? "bg-brand-soft text-brand"
+                  : "hover:bg-surface-muted hover:text-text-primary",
+              )}
+            >
+              <Rocket className="h-4 w-4" />
+              Pilotos
+            </Link>
+          </div>
+        ) : null}
         <NavigationGroup
           items={secondaryItems}
           pathname={pathname}

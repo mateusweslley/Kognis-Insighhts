@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { notifyNewPilotLead } from "@/lib/lead-notification.server";
 import { PILOT_LEAD_CONSENT_TEXT, validatePilotLead } from "@/lib/pilot-leads";
 import { createClient } from "@/lib/supabase/server";
 
@@ -60,6 +61,16 @@ export async function POST(request: Request) {
       { status: rateLimited ? 429 : 503 },
     );
   }
+
+  // Lead gravado: aviso interno por e-mail (nunca para o lead). Falha ou
+  // falta de configuração do provedor não quebra o formulário.
+  await notifyNewPilotLead({
+    name: lead.name,
+    restaurant: lead.restaurant,
+    city: lead.city,
+    operationType: lead.operationType,
+    whatsappNormalized: lead.whatsappNormalized,
+  });
 
   return NextResponse.json({ ok: true, leadId }, { status: 201 });
 }
