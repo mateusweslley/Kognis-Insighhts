@@ -20,7 +20,7 @@ export function FeedbackBanner({
   className,
 }: FeedbackBannerProps) {
   return (
-    <p className={cn("rounded-md border px-3 py-2 text-sm", toneStyles[tone], className)}>
+    <p role={tone === "danger" ? "alert" : "status"} aria-live={tone === "danger" ? "assertive" : "polite"} className={cn("rounded-md border px-3 py-2 text-sm", toneStyles[tone], className)}>
       {children}
     </p>
   );

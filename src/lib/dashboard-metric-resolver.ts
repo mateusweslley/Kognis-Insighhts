@@ -141,7 +141,15 @@ function resolveDistribution(
       }
     }
 
-    return { kind: "distribution", labels, values: counts };
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    return {
+      kind: "distribution",
+      labels,
+      values: counts,
+      percentages: counts.map((count) => (total ? count / total : 0)),
+      total,
+      emptyMessage: "Ainda não há respostas para esta pergunta",
+    };
   }
 
   if (question?.type === "number") {

@@ -98,7 +98,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="name" />
             <YAxis allowDecimals={false} />
-            <Tooltip />
+            <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
             <Bar dataKey="value" fill="#7c3aed" />
           </BarChart>
         </ResponsiveContainer>
@@ -111,7 +111,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="name" />
           <YAxis allowDecimals={false} />
-          <Tooltip />
+          <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
           <Line type="monotone" dataKey="value" stroke="#7c3aed" strokeWidth={2} dot={false} />
         </LineChart>
       </ResponsiveContainer>
@@ -151,7 +151,7 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="name" />
           <YAxis allowDecimals={false} />
-          <Tooltip />
+          <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
           <Bar dataKey="count" fill="#7c3aed" />
         </BarChart>
       </ResponsiveContainer>
@@ -192,6 +192,10 @@ function DistributionTable({
   );
 }
 
+export function formatMetricValue(value: number): string {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+}
+
 function formatPercent(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "percent",
@@ -201,6 +205,6 @@ function formatPercent(value: number): string {
 
 function SampleNote({sampleSize,confidenceLabel}:{sampleSize?:number;confidenceLabel?:string}){return sampleSize===undefined?null:<p className="mt-3 text-xs text-muted-foreground">n={sampleSize}{confidenceLabel?` · confiança ${confidenceLabel.toLowerCase()}`:""}</p>}
 function KpiRenderer({metric}:{metric:Extract<MetricResult,{kind:"kpi"}>}) {
-  const formatted = metric.value === null ? "—" : metric.format === "percent" ? `${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}%` : metric.format === "balance" ? `${metric.value>0?"+":""}${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}` : new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(metric.value);
+  const formatted = metric.value === null ? "—" : metric.format === "percent" ? `${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}%` : metric.format === "balance" ? `${metric.value>0?"+":""}${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(metric.value)}` : formatMetricValue(metric.value);
   return <div className="flex flex-col justify-center"><p className="text-4xl font-bold tracking-tight text-text-primary">{formatted}</p><p className="mt-1 text-sm text-muted-foreground">{metric.label}</p><SampleNote sampleSize={metric.sampleSize} confidenceLabel={metric.confidenceLabel} /></div>;
 }

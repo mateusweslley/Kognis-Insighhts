@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { FocusedPanel } from "@/components/ui/focused-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,14 +92,10 @@ export function DashboardManager({ companyId }: DashboardManagerProps) {
         <CardDescription>Crie e gerencie os painéis da sua empresa.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {error ? (
-          <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
+        {error && !isCreating ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
 
-        {isCreating ? (
-          <div className="space-y-3 rounded-md border border-border p-4">
+        <FocusedPanel open={isCreating} title="Novo dashboard" description="Crie um painel sem perder a lista atual." onClose={() => setIsCreating(false)} disableClose={isLoading} size="lg">
+          <div className="space-y-3">
             <div className="space-y-2">
               <Label htmlFor="dashboard-name">Nome do dashboard</Label>
               <Input
@@ -131,6 +129,7 @@ export function DashboardManager({ companyId }: DashboardManagerProps) {
                 })}
               </div>
             </div>
+            {error ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button onClick={handleCreate} disabled={isLoading}>
                 {isLoading ? "Criando..." : "Criar dashboard"}
@@ -140,11 +139,10 @@ export function DashboardManager({ companyId }: DashboardManagerProps) {
               </Button>
             </div>
           </div>
-        ) : (
-          <Button onClick={() => setIsCreating(true)} disabled={isLoading}>
-            Novo dashboard
-          </Button>
-        )}
+        </FocusedPanel>
+        <Button onClick={() => setIsCreating(true)} disabled={isLoading}>
+          Novo dashboard
+        </Button>
 
         <div className="space-y-3">
           {dashboards.length === 0 ? (

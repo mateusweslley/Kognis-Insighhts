@@ -175,6 +175,27 @@ describe("resolveMetric", () => {
     }
   });
 
+  it("distribution de rating inclui percentuais para tooltip e tabela", () => {
+    const questions = [makeQuestion({ id: "q1", type: "rating" })];
+    const responses: SurveyResponse[] = [5, 5, 4, 2].map((rating, index) => ({
+      id: `r${index}`,
+      survey_id: "s1",
+      created_at: "2026-01-01T00:00:00.000Z",
+      answers: { mode: "dynamic", answers: { q1: rating } },
+    }));
+    const result = resolveMetric(
+      makeWidget({ metric: "distribution", question_id: "q1", visualization: "bar" }),
+      extractResponseData(responses, questions),
+      questions,
+    );
+    expect(result.kind).toBe("distribution");
+    if (result.kind === "distribution") {
+      expect(result.values).toEqual([0, 1, 0, 1, 2]);
+      expect(result.percentages).toEqual([0, 0.25, 0, 0.25, 0.5]);
+      expect(result.total).toBe(4);
+    }
+  });
+
   it("mantém todas as alternativas e zero percentual quando não há respostas válidas", () => {
     const questions = [makeQuestion({ id: "q1", type: "single_choice", options: ["Sim", "Não"] })];
     const responses: SurveyResponse[] = [

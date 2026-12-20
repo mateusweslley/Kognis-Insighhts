@@ -46,7 +46,7 @@ vi.mock("recharts", async () => {
   };
 });
 
-import { WidgetRenderer } from "@/components/dashboard/widget-renderer";
+import { formatMetricValue, WidgetRenderer } from "@/components/dashboard/widget-renderer";
 import type { MetricResult } from "@/lib/dashboard-metric-resolver";
 
 const distribution: MetricResult = {
@@ -103,5 +103,11 @@ describe("WidgetRenderer distribution", () => {
     expect(markup).toContain("Não");
     expect(markup).toContain("0%");
     expect(markup).not.toContain("data-chart");
+  });
+});
+
+describe("formatMetricValue", () => {
+  it("não expõe média crua com muitas casas decimais", () => {
+    expect(formatMetricValue(4.107142857142857)).toBe("4,11");
   });
 });

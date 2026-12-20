@@ -2,11 +2,14 @@
 
 import { ChevronDown, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { DashboardCanvas } from "@/components/dashboard/dashboard-canvas";
 import { DashboardOverview } from "@/components/dashboard/dashboard-overview";
+import { ActionToast } from "@/components/ui/action-toast";
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { FocusedPanel } from "@/components/ui/focused-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +44,9 @@ export function DashboardWorkspace({
   const [templateId, setTemplateId] = useState<string>("custom");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [highlightedDashboardId, setHighlightedDashboardId] = useState<string | null>(null);
+  const dismissMessage = useCallback(() => setMessage(null), []);
 
   async function loadDashboards() {
     const result = await getDashboards(companyId);
@@ -78,6 +84,8 @@ export function DashboardWorkspace({
 
     await loadDashboards();
     setSelectedId(result.dashboardId);
+    setHighlightedDashboardId(result.dashboardId);
+    setMessage("Dashboard criado e aberto. Adicione uma análise quando quiser.");
     router.refresh();
   }
 
@@ -86,6 +94,7 @@ export function DashboardWorkspace({
 
   return (
     <div className="space-y-4">
+      <ActionToast message={message} onDismiss={dismissMessage} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight text-text-primary">Dashboard</h1>
         <Button variant="ghost" size="sm" onClick={() => setIsCreating(true)}>
@@ -105,7 +114,7 @@ export function DashboardWorkspace({
             <Select
               value={selectedId}
               onChange={(event) => setSelectedId(event.target.value)}
-              className="h-9 w-full text-sm sm:max-w-[240px]"
+              className={`h-9 w-full text-sm transition sm:max-w-[240px] ${highlightedDashboardId === selectedId ? "ring-2 ring-brand ring-offset-2" : ""}`}
               aria-label="Selecionar dashboard"
             >
               <option value={OVERVIEW_ID}>Visão geral</option>
@@ -123,8 +132,15 @@ export function DashboardWorkspace({
           ) : (
             <DashboardOverview surveys={surveys} totalCampaigns={totalCampaigns} error={overviewError} />
           )}
-          {isCreating ? (
-            <CreateDashboardCard
+          <FocusedPanel
+            open={isCreating}
+            title="Novo dashboard"
+            description="Crie um painel focado sem perder a visão atual. Ao concluir, ele abre automaticamente."
+            onClose={() => { setIsCreating(false); setError(null); }}
+            disableClose={isLoading}
+            size="lg"
+          >
+            <CreateDashboardForm
               name={name}
               setName={setName}
               templateId={templateId}
@@ -137,14 +153,14 @@ export function DashboardWorkspace({
               }}
               onCreate={handleCreate}
             />
-          ) : null}
+          </FocusedPanel>
         </>
       )}
     </div>
   );
 }
 
-function CreateDashboardCard({
+function CreateDashboardForm({
   name,
   setName,
   templateId,
@@ -164,12 +180,7 @@ function CreateDashboardCard({
   onCreate: () => void;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Novo dashboard</CardTitle>
-        <CardDescription>Crie um painel para acompanhar suas métricas.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="dashboard-name">Nome</Label>
           <Input
@@ -206,11 +217,7 @@ function CreateDashboardCard({
           </div>
         </div>
 
-        {error ? (
-          <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button onClick={onCreate} disabled={isLoading}>
@@ -220,7 +227,6 @@ function CreateDashboardCard({
             Cancelar
           </Button>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }

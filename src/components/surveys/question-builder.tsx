@@ -13,9 +13,12 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
+import { ActionToast } from "@/components/ui/action-toast";
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { FocusedPanel } from "@/components/ui/focused-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,6 +41,7 @@ type QuestionBuilderProps = {
   surveyId: string;
   surveyTitle: string;
   onClose: () => void;
+  embedded?: boolean;
 };
 
 type QuestionFormState = {
@@ -58,7 +62,7 @@ const defaultForm: QuestionFormState = {
   topic: "",
 };
 
-export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuilderProps) {
+export function QuestionBuilder({ surveyId, surveyTitle, onClose, embedded = false }: QuestionBuilderProps) {
   const [questions, setQuestions] = useState<SurveyQuestion[]>([]);
   const [form, setForm] = useState<QuestionFormState>(defaultForm);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -72,12 +76,19 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
   const [primaryQuestionMessage, setPrimaryQuestionMessage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [highlightedQuestionId, setHighlightedQuestionId] = useState<string | null>(null);
 
   const editingQuestion = useMemo(
     () => questions.find((question) => question.id === editingQuestionId),
     [editingQuestionId, questions],
   );
+
+  const dismissMessage = useCallback(() => setMessage(null), []);
+  useEffect(() => {
+    if (!highlightedQuestionId) return;
+    const timeout = window.setTimeout(() => setHighlightedQuestionId(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [highlightedQuestionId]);
 
   useEffect(() => {
     let shouldUpdate = true;
@@ -136,19 +147,6 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
     );
     setIsPrimaryQuestionSaving(false);
   }
-
-  useEffect(() => {
-    if (!isFormOpen) {
-      return;
-    }
-
-    // Após o formulário renderizar, rola suavemente até ele para que fique visível.
-    const frame = requestAnimationFrame(() => {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [isFormOpen]);
 
   function startCreate() {
     setForm(defaultForm);
@@ -237,6 +235,7 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
         : [...current, savedQuestion],
     );
     setMessage(editingQuestion ? "Pergunta atualizada." : "Pergunta adicionada.");
+    setHighlightedQuestionId(savedQuestion.id);
     setForm(defaultForm);
     setEditingQuestionId(null);
     setIsFormOpen(false);
@@ -310,14 +309,15 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
     setIsLoading(false);
   }
 
-  return (
-    <Card>
-      <CardHeader className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+  const content = (
+    <div className="space-y-4">
+      <ActionToast message={message} onDismiss={dismissMessage} />
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <CardTitle>Perguntas da pesquisa</CardTitle>
-          <CardDescription>
+          <h3 className="text-base font-semibold text-text-primary">Perguntas da pesquisa</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
             Organize o que você deseja descobrir em {surveyTitle}.
-          </CardDescription>
+          </p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row">
           <Button className="w-full sm:w-auto" variant="secondary" asChild>
@@ -330,28 +330,20 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
             <Plus className="h-4 w-4" />
             Nova pergunta
           </Button>
-          <Button
-            className="col-span-2 w-full sm:w-auto"
-            variant="ghost"
-            onClick={onClose}
-            disabled={isLoading}
-          >
-            <X className="h-4 w-4" />
-            Fechar
-          </Button>
+          {!embedded ? (
+            <Button
+              className="col-span-2 w-full sm:w-auto"
+              variant="ghost"
+              onClick={onClose}
+              disabled={isLoading}
+            >
+              <X className="h-4 w-4" />
+              Fechar
+            </Button>
+          ) : null}
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {message ? (
-          <p className="rounded-md border border-success/20 bg-success-soft px-3 py-2 text-sm text-success">
-            {message}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
+      </div>
+        {error && !isFormOpen ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
 
         <PrimaryQuestionSetting
           questions={questions}
@@ -369,12 +361,17 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
           onSave={savePrimaryQuestion}
         />
 
-        {isFormOpen ? (
-          <form
-            ref={formRef}
-            className="scroll-mt-24 space-y-4 rounded-md border border-border p-4"
-            onSubmit={handleSubmit}
-          >
+        <FocusedPanel
+          open={isFormOpen}
+          title={editingQuestion ? "Editar pergunta" : "Nova pergunta"}
+          description="Uma pergunta por vez. Ao salvar, você volta para a lista com a pergunta destacada."
+          onClose={cancelForm}
+          disableClose={isLoading}
+          size="lg"
+          layer={70}
+        >
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            {error ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
             <div className="space-y-2">
               <Label htmlFor="question-title">Pergunta</Label>
               <Input
@@ -471,7 +468,7 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
               </Button>
             </div>
           </form>
-        ) : null}
+        </FocusedPanel>
 
         {questions.length === 0 && !isLoading ? (
           <div className="rounded-md border border-dashed border-border p-5 text-sm text-text-muted">
@@ -487,6 +484,7 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
               index={index}
               totalQuestions={questions.length}
               isLoading={isLoading}
+              highlighted={highlightedQuestionId === question.id}
               onEdit={() => startEdit(question)}
               onMoveUp={() => moveQuestion(index, "up")}
               onMoveDown={() => moveQuestion(index, "down")}
@@ -520,9 +518,10 @@ export function QuestionBuilder({ surveyId, surveyTitle, onClose }: QuestionBuil
             </div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
+
+  return embedded ? content : <Card><CardContent className="pt-6">{content}</CardContent></Card>;
 }
 
 function QuestionItem({
@@ -530,6 +529,7 @@ function QuestionItem({
   index,
   totalQuestions,
   isLoading,
+  highlighted,
   onEdit,
   onMoveUp,
   onMoveDown,
@@ -539,13 +539,14 @@ function QuestionItem({
   index: number;
   totalQuestions: number;
   isLoading: boolean;
+  highlighted?: boolean;
   onEdit: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
 }) {
   return (
-    <div className="rounded-md border border-border bg-surface-muted p-3 md:p-4">
+    <div className={`rounded-md border bg-surface-muted p-3 transition md:p-4 ${highlighted ? "border-brand ring-2 ring-brand/30" : "border-border"}`}>
       <div className="grid grid-cols-[1fr_auto] gap-3">
         <div className="min-w-0">
           <div className="flex items-start gap-2">
