@@ -4,6 +4,7 @@ import {
   MessageSquareText,
   QrCode,
   Settings,
+  Users,
 } from "lucide-react";
 
 export const panelNavigation = [
@@ -26,6 +27,11 @@ export const panelNavigation = [
     title: "Campanhas",
     href: "/campanhas",
     icon: QrCode,
+  },
+  {
+    title: "Clientes",
+    href: "/clientes",
+    icon: Users,
   },
   {
     title: "Configurações",
