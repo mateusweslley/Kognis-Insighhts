@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { loadAllSurveyQuestions, loadAllSurveyResponses } from "@/lib/survey-data-pages";
 import { loadCompanyResponseCounts } from "@/lib/company-response-counts";
 import { loadFeedbackMetadata } from "@/lib/feedback-metadata";
@@ -134,7 +135,7 @@ export async function getPublicSurveyById(surveyId: string): Promise<PublicSurve
 
   const { data, error } = await supabase
     .from("surveys")
-    .select("id,title,description,status")
+    .select("id,title,description,status,company_id")
     .eq("id", surveyId)
     .maybeSingle();
 
@@ -146,10 +147,34 @@ export async function getPublicSurveyById(surveyId: string): Promise<PublicSurve
     };
   }
 
-  return {
-    survey: data as PublicSurvey | null,
-    error: null,
-  };
+  const survey = data as PublicSurvey | null;
+
+  // Nome do estabelecimento para a abertura da pesquisa. A tabela
+  // companies não tem leitura pública (RLS só do dono), então a leitura
+  // é server-side com a chave interna, só do campo name e só para
+  // pesquisa ativa. Sem a chave configurada, a tela abre sem o nome.
+  if (survey?.status === "active" && survey.company_id) {
+    survey.company_name = await loadPublicCompanyName(survey.company_id);
+  }
+
+  return { survey, error: null };
+}
+
+async function loadPublicCompanyName(companyId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  if (!admin) return null;
+
+  const { data, error } = await admin
+    .from("companies")
+    .select("name")
+    .eq("id", companyId)
+    .maybeSingle();
+
+  if (error || !data || typeof data.name !== "string" || !data.name.trim()) {
+    return null;
+  }
+
+  return data.name.trim();
 }
 
 export async function getPublicSurveyQuestions(

@@ -4,7 +4,7 @@ import { Check, Copy, Gift } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { CustomerProfileInvite } from "@/components/responses/customer-profile-invite";
 import type { IssuedRewardPayload } from "@/types/submission";
 
@@ -13,6 +13,7 @@ type SubmissionCompletionCardProps = {
   completionMessage?: string | null;
   surveyId?: string;
   responseId?: string | null;
+  customerName?: string;
 };
 
 export function SubmissionCompletionCard({
@@ -20,6 +21,7 @@ export function SubmissionCompletionCard({
   completionMessage = null,
   surveyId,
   responseId,
+  customerName = "",
 }: SubmissionCompletionCardProps) {
   const [copied, setCopied] = useState(false);
 
@@ -40,65 +42,70 @@ export function SubmissionCompletionCard({
   if (!reward) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle>Obrigado pela resposta</CardTitle>
-          <CardDescription>{completionMessage || "Sua participação foi registrada com sucesso."}</CardDescription>
-        </CardHeader>
-        <CardContent><CustomerProfileInvite surveyId={surveyId} responseId={responseId} /></CardContent>
+        <CardContent className="space-y-4 px-5 py-6 text-center sm:px-7">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+            <Check className="h-7 w-7" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-2xl font-bold text-text-primary">Obrigado pela resposta!</h2>
+            <p className="text-base leading-6 text-text-secondary">
+              {completionMessage || "Sua participação foi registrada com sucesso."}
+            </p>
+          </div>
+          <div className="text-left">
+            <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
+          </div>
+        </CardContent>
       </Card>
     );
   }
 
+  const rewardTitle = reward.title || formatFallbackRewardTitle(reward);
   const displayMessage =
     reward.completion_message ||
     completionMessage ||
-    "Sua participação foi registrada com sucesso.";
-
-  const rewardTitle = reward.title || formatFallbackRewardTitle(reward);
+    "Tire um print ou anote o código para usar na próxima visita.";
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Obrigado pela resposta</CardTitle>
-        <CardDescription>{displayMessage}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="rounded-lg border border-brand/25 bg-brand-soft/40 p-4 space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
-              <Gift className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold text-text-primary">{rewardTitle}</p>
-              {reward.description ? (
-                <p className="mt-1 text-sm leading-6 text-text-secondary">{reward.description}</p>
-              ) : null}
-            </div>
+      <CardContent className="space-y-5 px-5 py-6 sm:px-7">
+        <div className="space-y-1 text-center">
+          <h2 className="text-2xl font-bold text-text-primary">Obrigado pela resposta!</h2>
+          <p className="text-base leading-6 text-text-secondary">{displayMessage}</p>
+        </div>
+
+        <div className="space-y-4 rounded-2xl border-2 border-dashed border-brand/40 bg-brand-soft/60 p-5 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-brand-foreground">
+            <Gift className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-3xl font-extrabold leading-tight text-text-primary">{rewardTitle}</p>
+            {reward.description ? (
+              <p className="text-base leading-6 text-text-secondary">{reward.description}</p>
+            ) : null}
           </div>
 
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Seu código
-              </p>
-              <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-text-primary">
-                {reward.code}
-              </p>
-            </div>
+          <div className="space-y-2 rounded-xl border border-border bg-surface px-4 py-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-text-secondary">
+              Seu código
+            </p>
+            <p className="break-all font-mono text-2xl font-extrabold tracking-wider text-text-primary sm:text-3xl">
+              {reward.code}
+            </p>
             <Button
               type="button"
-              variant="secondary"
-              className="w-full sm:w-auto"
+              className="h-12 w-full text-base"
               onClick={handleCopyCode}
+              aria-live="polite"
             >
               {copied ? (
                 <>
-                  <Check className="h-4 w-4 text-success" />
-                  Código copiado
+                  <Check className="h-5 w-5" />
+                  Código copiado!
                 </>
               ) : (
                 <>
-                  <Copy className="h-4 w-4" />
+                  <Copy className="h-5 w-5" />
                   Copiar código
                 </>
               )}
@@ -106,25 +113,27 @@ export function SubmissionCompletionCard({
           </div>
 
           {reward.instructions ? (
-            <div className="space-y-1 text-sm">
-              <p className="font-medium text-text-primary">Como utilizar</p>
-              <p className="leading-6 text-text-secondary">{reward.instructions}</p>
-            </div>
-          ) : null}
+            <p className="text-base leading-6 text-text-primary">{reward.instructions}</p>
+          ) : (
+            <p className="text-base leading-6 text-text-primary">
+              Apresente o código no caixa na próxima visita.
+            </p>
+          )}
 
           {reward.expires_at ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-base font-semibold text-text-primary">
               Válido até {formatExpirationDate(reward.expires_at)}
             </p>
           ) : null}
 
           {reward.terms ? (
-            <p className="border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
+            <p className="border-t border-brand/20 pt-3 text-sm leading-5 text-text-secondary">
               {reward.terms}
             </p>
           ) : null}
         </div>
-        <CustomerProfileInvite surveyId={surveyId} responseId={responseId} />
+
+        <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
       </CardContent>
     </Card>
   );

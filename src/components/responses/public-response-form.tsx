@@ -97,6 +97,7 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
         completionMessage={completionMessage}
         surveyId={surveyId}
         responseId={responseId}
+        customerName={name.trim()}
       />
     );
   }
@@ -163,7 +164,7 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
             />
           </div>
           {error ? (
-            <p className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
+            <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
               {error}
             </p>
           ) : null}
