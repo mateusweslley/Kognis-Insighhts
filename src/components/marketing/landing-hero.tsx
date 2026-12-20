@@ -24,6 +24,7 @@ import { LandingMotion } from "@/components/marketing/landing-motion";
 import { PilotLeadForm } from "@/components/marketing/pilot-lead-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { resolveLandingCtas } from "@/lib/landing-cta";
 
 const DEMO_URL = "/participar/dd19d6f3-3618-4e42-92e5-3e161f0b9208";
 const INSTAGRAM_URL = "https://www.instagram.com/kognisinsights/";
@@ -108,10 +109,26 @@ type LandingHeroProps = {
 export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const ctas = resolveLandingCtas(isAuthenticated);
   const openForm = () => {
     setMenuOpen(false);
     setFormOpen(true);
   };
+
+  // CTA principal: deslogado abre o formulário do piloto; logado vai ao
+  // painel (quem já é cliente não é empurrado para o formulário).
+  const primaryCta = (className: string, size?: "lg") =>
+    ctas.primary.action === "open-dashboard" ? (
+      <Button asChild size={size} className={className}>
+        <Link href="/dashboard">
+          {ctas.primary.label} <ArrowRight className="h-4 w-4" />
+        </Link>
+      </Button>
+    ) : (
+      <Button size={size} className={className} onClick={openForm}>
+        {ctas.primary.label} <ArrowRight className="h-4 w-4" />
+      </Button>
+    );
 
   return (
     <main className="min-h-screen overflow-x-hidden">
@@ -138,18 +155,20 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
             ))}
           </div>
           <div className="flex items-center gap-2">
-            {isAuthenticated ? (
+            {ctas.headerSecondary ? (
               <Button asChild variant="ghost" className="min-h-11 whitespace-nowrap px-2 sm:px-4">
+                <Link href={ctas.headerSecondary.href}>{ctas.headerSecondary.label}</Link>
+              </Button>
+            ) : null}
+            {isAuthenticated ? (
+              <Button asChild className="min-h-11 whitespace-nowrap px-3 sm:px-4">
                 <Link href="/dashboard">Abrir painel</Link>
               </Button>
             ) : (
-              <Button asChild variant="ghost" className="min-h-11 whitespace-nowrap px-2 sm:px-4">
-                <Link href="/login">Entrar</Link>
+              <Button onClick={openForm} className="min-h-11 whitespace-nowrap px-3 sm:px-4">
+                Testar grátis
               </Button>
             )}
-            <Button onClick={openForm} className="min-h-11 whitespace-nowrap px-3 sm:px-4">
-              Testar grátis
-            </Button>
             <button
               type="button"
               className="grid h-11 w-11 place-items-center rounded-md text-text-secondary transition hover:bg-brand-soft hover:text-brand lg:hidden"
@@ -192,13 +211,16 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
             decidir.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button size="lg" className="min-h-12" onClick={openForm}>
-              Testar grátis <ArrowRight className="h-4 w-4" />
-            </Button>
+            {primaryCta("min-h-12", "lg")}
             <Button asChild size="lg" variant="secondary" className="min-h-12">
               <Link href={DEMO_URL}>Ver funcionando</Link>
             </Button>
           </div>
+          {isAuthenticated ? (
+            <p className="mt-4 text-sm text-text-muted">
+              Você já tem conta na Kognis — seu painel está a um clique.
+            </p>
+          ) : null}
           <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-text-muted">
             {["Resposta em cerca de 1 minuto", "Sem instalar aplicativo", "QR na mesa"].map(
               (item) => (
@@ -398,13 +420,11 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
                   Piloto gratuito, com acompanhamento próximo
                 </h2>
                 <p className="mt-3 leading-7 text-text-secondary">
-                  Os primeiros restaurantes estão testando a Kognis gratuitamente. A
-                  gente ajuda a implantar o QR, a pesquisa e o cupom — em troca, você
-                  usa de verdade na operação e conta com sinceridade o que funcionou.
+                  {isAuthenticated
+                    ? "Você já está dentro. Continue a implantação do QR, da pesquisa e do cupom direto no seu painel."
+                    : "Os primeiros restaurantes estão testando a Kognis gratuitamente. A gente ajuda a implantar o QR, a pesquisa e o cupom — em troca, você usa de verdade na operação e conta com sinceridade o que funcionou."}
                 </p>
-                <Button size="lg" className="mt-6 min-h-12 w-full sm:w-auto" onClick={openForm}>
-                  Testar grátis <ArrowRight className="h-4 w-4" />
-                </Button>
+                {primaryCta("mt-6 min-h-12 w-full sm:w-auto", "lg")}
               </CardContent>
             </Card>
           </div>
@@ -472,9 +492,7 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
           Você cuida da casa. A Kognis escuta a mesa.
         </h2>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Button size="lg" className="min-h-12" onClick={openForm}>
-            Testar grátis <ArrowRight className="h-4 w-4" />
-          </Button>
+          {primaryCta("min-h-12", "lg")}
           <Button asChild size="lg" variant="secondary" className="min-h-12">
             <Link href={DEMO_URL}>Ver a demo</Link>
           </Button>
@@ -509,7 +527,9 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
         </div>
       </footer>
 
-      <PilotLeadForm open={formOpen} onClose={() => setFormOpen(false)} />
+      {!isAuthenticated ? (
+        <PilotLeadForm open={formOpen} onClose={() => setFormOpen(false)} />
+      ) : null}
     </main>
   );
 }

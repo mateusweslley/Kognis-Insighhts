@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { BrandMark } from "@/components/marketing/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,11 @@ import {
   getFriendlySignUpError,
   resolveSignUpDisposition,
 } from "@/lib/auth-utils";
+import {
+  linkPilotLeadToAccount,
+  readPilotLeadHandoff,
+  type PilotLeadHandoff,
+} from "@/lib/pilot-lead-handoff";
 import { createClient } from "@/lib/supabase/client";
 
 type AuthCardProps = {
@@ -30,6 +35,12 @@ export function AuthCard({ mode }: AuthCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [isResendingConfirmation, setIsResendingConfirmation] = useState(false);
+  // Lead do piloto vindo da landing (sessionStorage, sem PII na URL).
+  const [pilotHandoff, setPilotHandoff] = useState<PilotLeadHandoff | null>(null);
+
+  useEffect(() => {
+    if (isSignup) setPilotHandoff(readPilotLeadHandoff());
+  }, [isSignup]);
 
   async function handleSignUp() {
     const supabase = createClient();
@@ -39,6 +50,15 @@ export function AuthCard({ mode }: AuthCardProps) {
       password,
       options: {
         emailRedirectTo: `${window.location.origin}/dashboard`,
+        data: pilotHandoff
+          ? {
+              full_name: pilotHandoff.name,
+              restaurant_name: pilotHandoff.restaurant,
+              city: pilotHandoff.city,
+              whatsapp: pilotHandoff.whatsapp,
+              pilot_lead_id: pilotHandoff.leadId,
+            }
+          : undefined,
       },
     });
 
@@ -54,7 +74,14 @@ export function AuthCard({ mode }: AuthCardProps) {
     });
 
     if (disposition.state === "signed_in") {
-      router.push("/dashboard");
+      if (pilotHandoff) {
+        // Lead avança para onboarding; o handoff fica até a empresa ser
+        // criada, para pré-preencher o onboarding.
+        await linkPilotLeadToAccount(pilotHandoff.leadId);
+        router.push("/onboarding");
+      } else {
+        router.push("/dashboard");
+      }
       router.refresh();
       return;
     }
@@ -140,6 +167,9 @@ export function AuthCard({ mode }: AuthCardProps) {
               <p className="text-sm leading-6 text-muted-foreground">
                 Enviamos um link de confirmação para seu e-mail. Confirme sua conta para
                 continuar no Kognis Insights.
+                {pilotHandoff
+                  ? " Depois de confirmar, você cai direto na configuração do piloto."
+                  : ""}
               </p>
 
               {message ? (
@@ -184,6 +214,14 @@ export function AuthCard({ mode }: AuthCardProps) {
             <CardTitle>{isSignup ? "Criar conta" : "Entrar na Kognis"}</CardTitle>
           </CardHeader>
           <CardContent>
+            {isSignup && pilotHandoff ? (
+              <p className="mb-4 rounded-md border border-kognis-teal/30 bg-kognis-teal/10 px-3 py-2 text-sm leading-6 text-white">
+                Você entrou para o piloto gratuito com o{" "}
+                <strong>{pilotHandoff.restaurant}</strong>. Crie a conta para
+                configurar o QR na mesa, a pesquisa e o cupom de retorno — os
+                dados do formulário já vão preenchidos para o próximo passo.
+              </p>
+            ) : null}
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
                 <Label htmlFor="email">E-mail</Label>

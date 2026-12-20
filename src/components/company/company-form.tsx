@@ -1,12 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSlug, isValidCompanySegment } from "@/lib/company-utils";
+import {
+  clearPilotLeadHandoff,
+  linkPilotLeadToAccount,
+  readPilotLeadHandoff,
+} from "@/lib/pilot-lead-handoff";
 import { createClient } from "@/lib/supabase/client";
 import type { Company, CompanySegment } from "@/types/company";
 import { companySegments } from "@/types/company";
@@ -32,6 +37,20 @@ export function CompanyForm({ mode, company }: CompanyFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [pilotLeadId, setPilotLeadId] = useState<string | null>(null);
+
+  // Quem veio do formulário do piloto já chega com a casa preenchida.
+  useEffect(() => {
+    if (mode !== "create") return;
+    const handoff = readPilotLeadHandoff();
+    if (!handoff) return;
+    setPilotLeadId(handoff.leadId);
+    setForm((current) => ({
+      ...current,
+      name: current.name || handoff.restaurant,
+      segment: current.segment || "Alimentação",
+    }));
+  }, [mode]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -93,6 +112,8 @@ export function CompanyForm({ mode, company }: CompanyFormProps) {
     }
 
     if (mode === "create") {
+      if (pilotLeadId) await linkPilotLeadToAccount(pilotLeadId);
+      clearPilotLeadHandoff();
       router.push("/dashboard");
       router.refresh();
       return;
