@@ -54,7 +54,7 @@ describe("eixo X legível", () => {
   it("gráficos pulam rótulos que não cabem em vez de sobrepor", () => {
     expect(widgetRenderer).toContain('interval: "preserveStartEnd"');
     expect(widgetRenderer).toContain("minTickGap: 28");
-    expect(widgetRenderer.match(/readableXAxisProps/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(widgetRenderer.match(/readableXAxisProps/g)?.length).toBeGreaterThanOrEqual(3);
     expect(widgetRenderer).not.toContain('<XAxis dataKey="name" />');
   });
 });

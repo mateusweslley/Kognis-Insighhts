@@ -1,13 +1,10 @@
-// Templates internos de dashboard (Sprint 2).
+// Templates internos de dashboard.
 //
-// PENDÊNCIA EXPLÍCITA:
-// - A métrica "nps" NÃO possui fórmula no Metrics Engine ainda. Não foi criada
-//   fórmula improvisada. O template NPS cria apenas widgets que dependem de
-//   métricas já existentes (response_count, trend), e os indicadores de NPS
-//   ficam para uma sprint futura após o engine ganhar computeNps.
-// - "average"/"distribution" por pergunta dependem do usuário escolher uma
-//   pergunta elegível (rating/single_choice). Templates não amarram widgets a
-//   perguntas específicas de antemão.
+// Templates não amarram widgets a uma pesquisa/pergunta específica de
+// antemão: nascem no nível da pesquisa (volume, evolução, temas) já com
+// título útil e tamanho recomendado, e o usuário aponta cada widget para a
+// pesquisa no modo edição. Análises por pergunta (NPS, média, causa…) entram
+// pelo builder, com prévia real.
 
 import { createDashboard } from "@/lib/dashboards";
 import { createDashboardWidget } from "@/lib/dashboard-widgets";
@@ -19,7 +16,13 @@ export type InternalDashboardTemplate = {
   description: string;
   category: string;
   // Widgets base criados ao instanciar o template (nível pesquisa, sem pergunta).
-  widgets: Array<{ title: string; metric: DashboardMetric; visualization: DashboardVisualization }>;
+  widgets: Array<{
+    title: string;
+    metric: DashboardMetric;
+    visualization: DashboardVisualization;
+    width: number;
+    height: number;
+  }>;
 };
 
 export const internalDashboardTemplates: InternalDashboardTemplate[] = [
@@ -29,8 +32,9 @@ export const internalDashboardTemplates: InternalDashboardTemplate[] = [
     description: "Acompanhe a saúde do relacionamento com o cliente.",
     category: "customer_experience",
     widgets: [
-      { title: "Respostas", metric: "response_count", visualization: "kpi" },
-      { title: "Evolução", metric: "trend", visualization: "line" },
+      { title: "Respostas recebidas", metric: "response_count", visualization: "kpi", width: 1, height: 2 },
+      { title: "Evolução das respostas", metric: "trend", visualization: "line", width: 2, height: 1 },
+      { title: "Principais temas", metric: "top_topics", visualization: "bar", width: 2, height: 1 },
     ],
   },
   {
@@ -39,8 +43,9 @@ export const internalDashboardTemplates: InternalDashboardTemplate[] = [
     description: "Veja a satisfação geral dos seus clientes.",
     category: "customer_experience",
     widgets: [
-      { title: "Respostas", metric: "response_count", visualization: "kpi" },
-      { title: "Evolução", metric: "trend", visualization: "line" },
+      { title: "Respostas recebidas", metric: "response_count", visualization: "kpi", width: 1, height: 2 },
+      { title: "Principais temas", metric: "top_topics", visualization: "bar", width: 2, height: 1 },
+      { title: "Evolução das respostas", metric: "trend", visualization: "line", width: 2, height: 1 },
     ],
   },
   {
@@ -49,8 +54,8 @@ export const internalDashboardTemplates: InternalDashboardTemplate[] = [
     description: "Entenda o perfil e o comportamento dos seus clientes.",
     category: "customer_profile",
     widgets: [
-      { title: "Respostas", metric: "response_count", visualization: "kpi" },
-      { title: "Evolução", metric: "trend", visualization: "line" },
+      { title: "Respostas recebidas", metric: "response_count", visualization: "kpi", width: 1, height: 2 },
+      { title: "Evolução das respostas", metric: "trend", visualization: "line", width: 2, height: 1 },
     ],
   },
   {
@@ -135,6 +140,8 @@ export async function createDashboardFromTemplate(
       question_id: null,
       metric: widget.metric,
       visualization: widget.visualization,
+      width: widget.width,
+      height: widget.height,
       position: index + 1,
     });
 
