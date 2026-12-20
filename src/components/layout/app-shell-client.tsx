@@ -9,14 +9,15 @@ import { cn } from "@/lib/utils";
 type AppShellClientProps = {
   children: React.ReactNode;
   companyName: string;
+  showPilotos?: boolean;
 };
 
-export function AppShellClient({ children, companyName }: AppShellClientProps) {
+export function AppShellClient({ children, companyName, showPilotos = false }: AppShellClientProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-background lg:flex">
-      <AppSidebar companyName={companyName} className="sticky top-0 hidden h-dvh self-start lg:flex" />
+      <AppSidebar companyName={companyName} showPilotos={showPilotos} className="sticky top-0 hidden h-dvh self-start lg:flex" />
 
       <div
         className={cn(
@@ -28,6 +29,7 @@ export function AppShellClient({ children, companyName }: AppShellClientProps) {
       />
       <AppSidebar
         companyName={companyName}
+        showPilotos={showPilotos}
         onNavigate={() => setIsSidebarOpen(false)}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex min-h-dvh max-w-[86vw] transform transition-transform duration-200 ease-out lg:hidden",
