@@ -5,16 +5,21 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CustomerProfileInvite } from "@/components/responses/customer-profile-invite";
 import type { IssuedRewardPayload } from "@/types/submission";
 
 type SubmissionCompletionCardProps = {
   reward?: IssuedRewardPayload | null;
   completionMessage?: string | null;
+  surveyId?: string;
+  responseId?: string | null;
 };
 
 export function SubmissionCompletionCard({
   reward = null,
   completionMessage = null,
+  surveyId,
+  responseId,
 }: SubmissionCompletionCardProps) {
   const [copied, setCopied] = useState(false);
 
@@ -39,6 +44,7 @@ export function SubmissionCompletionCard({
           <CardTitle>Obrigado pela resposta</CardTitle>
           <CardDescription>{completionMessage || "Sua participação foi registrada com sucesso."}</CardDescription>
         </CardHeader>
+        <CardContent><CustomerProfileInvite surveyId={surveyId} responseId={responseId} /></CardContent>
       </Card>
     );
   }
@@ -118,6 +124,7 @@ export function SubmissionCompletionCard({
             </p>
           ) : null}
         </div>
+        <CustomerProfileInvite surveyId={surveyId} responseId={responseId} />
       </CardContent>
     </Card>
   );

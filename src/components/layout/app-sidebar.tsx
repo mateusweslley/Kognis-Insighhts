@@ -22,7 +22,7 @@ export function AppSidebar({ companyName, className, onNavigate }: AppSidebarPro
     ["/dashboard", "/pesquisas", "/respostas"].includes(item.href),
   );
   const secondaryItems = panelNavigation.filter((item) =>
-    ["/campanhas", "/configuracoes"].includes(item.href),
+    ["/campanhas", "/clientes", "/configuracoes"].includes(item.href),
   );
 
   return (

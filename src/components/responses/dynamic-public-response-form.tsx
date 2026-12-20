@@ -32,6 +32,7 @@ export function DynamicPublicResponseForm({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [issuedReward, setIssuedReward] = useState<IssuedRewardPayload | null>(null);
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
+  const [responseId, setResponseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -70,6 +71,7 @@ export function DynamicPublicResponseForm({
 
     setIssuedReward(result.reward);
     setCompletionMessage(result.completionMessage);
+    setResponseId(result.responseId);
     setIsSubmitted(true);
     setIsLoading(false);
   }
@@ -86,6 +88,8 @@ export function DynamicPublicResponseForm({
       <SubmissionCompletionCard
         reward={issuedReward}
         completionMessage={completionMessage}
+        surveyId={surveyId}
+        responseId={responseId}
       />
     );
   }
