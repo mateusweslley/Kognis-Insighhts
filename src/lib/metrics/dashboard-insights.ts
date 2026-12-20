@@ -100,7 +100,7 @@ export type DashboardCouponClaimInput = {
   redeemedAt: string | null;
 };
 
-type InsightRecord = {
+export type DashboardInsightRecord = {
   response: SurveyResponse;
   rating: number;
   cause: string | null;
@@ -139,34 +139,7 @@ export function calculateDashboardInsights(input: {
   const coupons = calculateCoupons(input);
   if (input.error) return emptyInsights("error", coupons, input.startMs, input.endMs);
 
-  const records: InsightRecord[] = [];
-  const seen = new Set<string>();
-  for (const dataset of input.datasets) {
-    const primaryId = input.primaryQuestionIdBySurvey.get(dataset.surveyId);
-    const primary = dataset.questions.find((q) => q.id === primaryId);
-    if (!primary || primary.survey_id !== dataset.surveyId || primary.type !== "rating") continue;
-    const causeQuestion = findQuestion(dataset.questions, isCauseQuestion);
-    const returnQuestion = findQuestion(dataset.questions, isReturnQuestion);
-    const commentQuestion = findQuestion(dataset.questions, isCommentQuestion);
-
-    for (const response of dataset.responses) {
-      if (seen.has(response.id)) continue;
-      const timestamp = Date.parse(response.created_at);
-      if (!Number.isFinite(timestamp) || timestamp < input.startMs || timestamp >= input.endMs) continue;
-      const rating = readRating(response, primary.id);
-      if (rating === null) continue;
-      seen.add(response.id);
-      records.push({
-        response,
-        rating,
-        cause: causeQuestion ? readChoice(response, causeQuestion) : null,
-        returnAnswer: returnQuestion ? normalizeReturnAnswer(readChoice(response, returnQuestion)) : null,
-        comment: commentQuestion ? readText(response, commentQuestion.id) : readLegacyComment(response),
-      });
-    }
-  }
-
-  records.sort((a, b) => Date.parse(b.response.created_at) - Date.parse(a.response.created_at));
+  const records = extractDashboardInsightRecords(input);
   const sampleSize = records.length;
   const confidence = classifyConfidence(sampleSize);
   const distribution = [5, 4, 3, 2, 1].map((rating) => {
@@ -205,10 +178,44 @@ export function calculateDashboardInsights(input: {
     returnIntention,
     alerts,
     recentComments,
-    evolution: calculateEvolution(records, input.startMs, input.endMs),
+    evolution: calculateDashboardEvolution(records, input.startMs, input.endMs),
     insight: buildInsight({ sampleSize, confidence, health, mainCause, riskCause, negativeCount, returnIntention }),
     coupons,
   };
+}
+
+export function extractDashboardInsightRecords(input: {
+  startMs: number;
+  endMs: number;
+  datasets: Array<{ surveyId: string; questions: SurveyQuestion[]; responses: SurveyResponse[] }>;
+  primaryQuestionIdBySurvey: ReadonlyMap<string, string | null>;
+}): DashboardInsightRecord[] {
+  const records: DashboardInsightRecord[] = [];
+  const seen = new Set<string>();
+  for (const dataset of input.datasets) {
+    const primaryId = input.primaryQuestionIdBySurvey.get(dataset.surveyId);
+    const primary = dataset.questions.find((q) => q.id === primaryId);
+    if (!primary || primary.survey_id !== dataset.surveyId || primary.type !== "rating") continue;
+    const causeQuestion = findQuestion(dataset.questions, isCauseQuestion);
+    const returnQuestion = findQuestion(dataset.questions, isReturnQuestion);
+    const commentQuestion = findQuestion(dataset.questions, isCommentQuestion);
+    for (const response of dataset.responses) {
+      if (seen.has(response.id)) continue;
+      const timestamp = Date.parse(response.created_at);
+      if (!Number.isFinite(timestamp) || timestamp < input.startMs || timestamp >= input.endMs) continue;
+      const rating = readRating(response, primary.id);
+      if (rating === null) continue;
+      seen.add(response.id);
+      records.push({
+        response,
+        rating,
+        cause: causeQuestion ? readChoice(response, causeQuestion) : null,
+        returnAnswer: returnQuestion ? normalizeReturnAnswer(readChoice(response, returnQuestion)) : null,
+        comment: commentQuestion ? readText(response, commentQuestion.id) : readLegacyComment(response),
+      });
+    }
+  }
+  return records.sort((a, b) => Date.parse(b.response.created_at) - Date.parse(a.response.created_at));
 }
 
 function emptyInsights(
@@ -234,7 +241,7 @@ function emptyInsights(
     returnIntention: calculateReturnIntention([]),
     alerts: [],
     recentComments: [],
-    evolution: calculateEvolution([], startMs, endMs),
+    evolution: calculateDashboardEvolution([], startMs, endMs),
     insight: {
       title: status === "error" ? "Não foi possível ler os sinais agora." : "Ainda não há dados suficientes para concluir.",
       evidence: "Sem amostra válida no período.",
@@ -244,9 +251,9 @@ function emptyInsights(
   };
 }
 
-function calculateCauses(records: InsightRecord[]): DashboardCauseInsight[] {
+function calculateCauses(records: DashboardInsightRecord[]): DashboardCauseInsight[] {
   const withCause = records.filter((record) => record.cause);
-  const grouped = new Map<string, InsightRecord[]>();
+  const grouped = new Map<string, DashboardInsightRecord[]>();
   for (const record of withCause) {
     const current = grouped.get(record.cause!) ?? [];
     current.push(record);
@@ -263,7 +270,7 @@ function calculateCauses(records: InsightRecord[]): DashboardCauseInsight[] {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "pt-BR"));
 }
 
-function calculateReturnIntention(records: InsightRecord[]): DashboardReturnIntention {
+function calculateReturnIntention(records: DashboardInsightRecord[]): DashboardReturnIntention {
   const yes = records.filter((r) => r.returnAnswer === "yes").length;
   const maybe = records.filter((r) => r.returnAnswer === "maybe").length;
   const no = records.filter((r) => r.returnAnswer === "no").length;
@@ -272,7 +279,7 @@ function calculateReturnIntention(records: InsightRecord[]): DashboardReturnInte
   return { yes, maybe, no, total, yesPercent: pct(yes), maybePercent: pct(maybe), noPercent: pct(no) };
 }
 
-function calculateEvolution(records: InsightRecord[], startMs: number, endMs: number): DashboardEvolutionPoint[] {
+export function calculateDashboardEvolution(records: DashboardInsightRecord[], startMs: number, endMs: number): DashboardEvolutionPoint[] {
   const firstDate = localDateKey(new Date(startMs));
   const lastDate = localDateKey(new Date(endMs - 1));
   const totalDays = Math.max(1, Math.round((Date.parse(`${lastDate}T12:00:00Z`) - Date.parse(`${firstDate}T12:00:00Z`)) / DAY_MS) + 1);
@@ -384,7 +391,7 @@ function findQuestion(
 }
 
 function normalizedTitle(question: SurveyQuestion): string {
-  return normalizeText(`${question.title} ${question.topic ?? ""}`);
+  return normalizeDashboardText(`${question.title} ${question.topic ?? ""}`);
 }
 
 function isCauseQuestion(question: SurveyQuestion): boolean {
@@ -424,20 +431,20 @@ function readLegacyComment(response: SurveyResponse): string | null {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 280) : null;
 }
 
-function normalizeReturnAnswer(value: string | null): InsightRecord["returnAnswer"] {
+function normalizeReturnAnswer(value: string | null): DashboardInsightRecord["returnAnswer"] {
   if (!value) return null;
-  const normalized = normalizeText(value);
+  const normalized = normalizeDashboardText(value);
   if (/^(sim|com certeza|voltaria)/.test(normalized)) return "yes";
   if (/(talvez|depende|possivelmente)/.test(normalized)) return "maybe";
   if (/^(nao|nunca|dificilmente)/.test(normalized)) return "no";
   return null;
 }
 
-function normalizeText(value: string): string {
+export function normalizeDashboardText(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-function toAlert(record: InsightRecord): DashboardAlert {
+function toAlert(record: DashboardInsightRecord): DashboardAlert {
   return {
     responseId: record.response.id,
     surveyId: record.response.survey_id,

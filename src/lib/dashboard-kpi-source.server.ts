@@ -19,7 +19,7 @@ export type SourceRead<T> =
   | { status: "success"; data: T }
   | { status: "error"; message: string };
 
-type SourceSurvey = Pick<Survey, "id" | "status"> & {
+type SourceSurvey = Pick<Survey, "id" | "status" | "title"> & {
   primary_question_id?: string | null;
 };
 
@@ -101,6 +101,7 @@ export async function loadCurrentDashboardKpiSourceData(
   const sourceSurveys: SourceSurvey[] = rawSurveys.map((survey) => ({
     id: String(survey.id),
     status: survey.status as Survey["status"],
+    title: typeof survey.title === "string" && survey.title.trim() ? survey.title : "Pesquisa sem título",
     ...(Object.prototype.hasOwnProperty.call(survey, "primary_question_id")
       ? { primary_question_id: survey.primary_question_id as string | null }
       : {}),
@@ -197,7 +198,7 @@ async function fetchSurveyPages(
   return fetchAllPages(async (cursor, pageSize) => {
     let query = supabase
       .from("surveys")
-      .select(includePrimaryQuestion ? "id,status,primary_question_id" : "id,status", { count: "exact" })
+      .select(includePrimaryQuestion ? "id,title,status,primary_question_id" : "id,title,status", { count: "exact" })
       .eq("company_id", companyId)
       .order("id", { ascending: true });
     if (typeof cursor === "string") query = query.gt("id", cursor);

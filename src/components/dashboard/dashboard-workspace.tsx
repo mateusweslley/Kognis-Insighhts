@@ -24,6 +24,7 @@ type DashboardWorkspaceProps = {
   surveys: Survey[];
   totalCampaigns: number;
   error?: string | null;
+  initialPeriodQuery?: string;
 };
 
 // A opção "Visão geral" não é um dashboard persistido: é o dashboard padrão do
@@ -35,6 +36,7 @@ export function DashboardWorkspace({
   surveys,
   totalCampaigns,
   error: overviewError,
+  initialPeriodQuery,
 }: DashboardWorkspaceProps) {
   const router = useRouter();
   const [dashboards, setDashboards] = useState<Dashboard[] | null>(null);
@@ -145,7 +147,7 @@ export function DashboardWorkspace({
           {selectedDashboard ? (
             <DashboardCanvas dashboardId={selectedDashboard.id} companyId={companyId} />
           ) : (
-            <DashboardOverview surveys={surveys} totalCampaigns={totalCampaigns} error={overviewError} />
+            <DashboardOverview surveys={surveys} totalCampaigns={totalCampaigns} error={overviewError} initialPeriodQuery={initialPeriodQuery} />
           )}
         </>
       )}
