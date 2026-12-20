@@ -4,11 +4,14 @@ import {
   buildDashboardPeriodQuery,
   buildDeepAnalysisQuery,
   countActiveDeepAnalysisFilters,
+  customPeriodError,
   deepAnalysisSummaryText,
   evolutionAxisLabels,
   normalizeDeepAnalysisFilters,
   parseDashboardPeriodUrlState,
   parseDeepAnalysisUrlState,
+  syncDashboardPeriodUrlState,
+  syncDeepAnalysisUrlState,
 } from "@/lib/dashboard-url-state";
 
 const today = "2026-12-19";
@@ -38,7 +41,46 @@ describe("dashboard URL state", () => {
     expect(buildDeepAnalysisQuery(previous)).toBe("preset=today&rating=low");
     expect(buildDeepAnalysisQuery(next)).toBe("preset=7&survey=s1&cause=Comida&return=no&sort=worst");
     expect(parseDeepAnalysisUrlState("preset=custom&start=2026-02-31&end=2026-12-01&rating=99", today))
-      .toMatchObject({ preset: "30", filters: { rating: "all" } });
+      .toMatchObject({ preset: "custom", filters: { rating: "all" } });
+  });
+
+  it("keeps an invalid custom period visible and recoverable instead of silently using 30 days", () => {
+    const inverted = parseDeepAnalysisUrlState("preset=custom&start=2026-12-20&end=2026-12-19", today);
+
+    expect(inverted).toMatchObject({ preset: "custom", customStart: "2026-12-20", customEnd: "2026-12-19" });
+    expect(buildDeepAnalysisQuery(inverted)).toBe("preset=custom&start=2026-12-20&end=2026-12-19");
+    expect(customPeriodError(inverted, today)).toContain("data inicial está depois da final");
+    expect(customPeriodError(parseDashboardPeriodUrlState("preset=custom&start=2025-01-01&end=2026-12-19", today), today))
+      .toContain("máximo é 366 dias");
+    expect(customPeriodError(parseDashboardPeriodUrlState("preset=custom&start=2026-12-01&end=2026-12-19", today), today))
+      .toBeNull();
+  });
+
+  it("syncs the exact back/forward/clear/90/overview/back sequence from the URL", () => {
+    // causa+nota -> voltar -> avançar -> limpar -> 90 dias
+    let state = parseDeepAnalysisUrlState("preset=30&rating=low&cause=Tempo+de+espera", today);
+    state = syncDeepAnalysisUrlState(state, "?preset=30&cause=Tempo+de+espera", today);
+    expect(buildDeepAnalysisQuery(state)).toBe("preset=30&cause=Tempo+de+espera");
+    state = syncDeepAnalysisUrlState(state, "?preset=30&rating=low&cause=Tempo+de+espera", today);
+    expect(state.filters).toMatchObject({ rating: "low", cause: "Tempo de espera" });
+    state = syncDeepAnalysisUrlState(state, "?preset=30", today);
+    expect(countActiveDeepAnalysisFilters(state.filters)).toBe(0);
+    state = syncDeepAnalysisUrlState(state, "?preset=90", today);
+    expect(state.preset).toBe("90");
+
+    // Voltar à Visão geral preserva 90; voltar do navegador remonta a análise
+    // possivelmente com estado antigo (30 + causa) — a URL manda.
+    const overview = syncDashboardPeriodUrlState(
+      parseDashboardPeriodUrlState("preset=30", today),
+      `?${buildDashboardPeriodQuery(state)}`,
+      today,
+    );
+    expect(overview.preset).toBe("90");
+    const staleRemount = parseDeepAnalysisUrlState("preset=30&cause=Tempo+de+espera", today);
+    const restored = syncDeepAnalysisUrlState(staleRemount, "?preset=90", today);
+    expect(restored.preset).toBe("90");
+    expect(restored.filters.cause).toBeNull();
+    expect(buildDeepAnalysisQuery(restored)).toBe("preset=90");
   });
 
   it("does not count survey or cause values that are not available", () => {

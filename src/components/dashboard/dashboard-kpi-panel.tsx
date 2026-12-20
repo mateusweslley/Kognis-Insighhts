@@ -23,8 +23,10 @@ import type { DashboardKpiSnapshot } from "@/lib/dashboard-kpi-snapshot";
 import { localDateKey, type DashboardPeriodPreset } from "@/lib/dashboard-period";
 import {
   buildDashboardPeriodQuery,
+  customPeriodError,
   evolutionAxisLabels,
   parseDashboardPeriodUrlState,
+  syncDashboardPeriodUrlState,
   type DashboardPeriodUrlState,
 } from "@/lib/dashboard-url-state";
 import type { DashboardKpiComparison, DashboardKpiValue } from "@/lib/metrics/dashboard-kpis";
@@ -72,41 +74,51 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
   const periodStateRef = useRef(periodState);
   const appliedQuery = useMemo(() => buildDashboardPeriodQuery(periodState), [periodState]);
   const isStale = snapshot !== null && snapshotQuery !== appliedQuery;
+  const invalidCustomPeriod = customPeriodError(periodState, today);
 
-  const commitPeriod = useCallback((next: DashboardPeriodUrlState, mode: "push" | "replace" = "push") => {
-    if (buildDashboardPeriodQuery(next) === buildDashboardPeriodQuery(periodStateRef.current)) return;
+  const applyPeriod = useCallback((next: DashboardPeriodUrlState) => {
     periodStateRef.current = next;
     setPeriodState(next);
     setPresetDraft(next.preset);
     setCustomStart(next.customStart);
     setCustomEnd(next.customEnd);
-    setPeriodError(null);
+    setPeriodError(customPeriodError(next, today));
+  }, [today]);
+
+  const commitPeriod = useCallback((next: DashboardPeriodUrlState, mode: "push" | "replace" = "push") => {
+    if (buildDashboardPeriodQuery(next) === buildDashboardPeriodQuery(periodStateRef.current)) return;
+    applyPeriod(next);
     if (typeof window !== "undefined") {
       const url = periodUrl(next);
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     }
-  }, []);
+  }, [applyPeriod]);
 
+  // URL como fonte de verdade também na remontagem/pageshow, não só em
+  // popstate: voltar da análise profunda pode restaurar estado antigo.
   useEffect(() => {
-    const canonical = parseDashboardPeriodUrlState(window.location.search, today);
-    if (window.location.search && buildDashboardPeriodQuery(canonical) !== periodQueryFromSearch(window.location.search)) {
-      window.history.replaceState(null, "", periodUrl(canonical));
-    }
-    const onPopState = () => {
-      const next = parseDashboardPeriodUrlState(window.location.search, today);
-      periodStateRef.current = next;
-      setPeriodState(next);
-      setPresetDraft(next.preset);
-      setCustomStart(next.customStart);
-      setCustomEnd(next.customEnd);
-      setPeriodError(null);
+    const syncFromLocation = () => {
+      const next = syncDashboardPeriodUrlState(periodStateRef.current, window.location.search, today);
+      applyPeriod(next);
+      if (window.location.search && buildDashboardPeriodQuery(next) !== periodQueryFromSearch(window.location.search)) {
+        window.history.replaceState(null, "", periodUrl(next));
+      }
     };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [today]);
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    window.addEventListener("pageshow", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("pageshow", syncFromLocation);
+    };
+  }, [applyPeriod, today]);
 
   useEffect(() => {
+    if (invalidCustomPeriod) {
+      setLoadState(snapshot ? "ready" : "error");
+      return;
+    }
     let active = true;
     setLoadState("loading");
     void loadDashboardKpiSnapshot(appliedQuery).then(
@@ -114,11 +126,11 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
       () => { if (active) setLoadState("error"); },
     );
     return () => { active = false; };
-  }, [retryAttempt, appliedQuery]);
+  }, [invalidCustomPeriod, retryAttempt, appliedQuery, snapshot]);
 
   const kpis = snapshot?.kpis ?? null;
   const insights = kpis?.current.insights ?? null;
-  const hasError = loadState === "error" || insights?.status === "error";
+  const hasError = !invalidCustomPeriod && (loadState === "error" || insights?.status === "error");
 
   return (
     <section className="space-y-4" aria-labelledby="dashboard-kpis-heading">
@@ -129,11 +141,15 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
             Como está a casa?
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {kpis
-              ? `${isStale ? "Período anterior: " : ""}${formatPeriod(kpis.current.start, kpis.current.end)} · sinais para decidir em 30 segundos`
-              : loadState === "error"
-                ? "Indicadores indisponíveis no momento."
-                : "Carregando os sinais da experiência…"}
+            {invalidCustomPeriod
+              ? kpis
+                ? "Intervalo inválido · mostrando o período anterior até você ajustar De/Até."
+                : "Intervalo inválido · ajuste De/Até para carregar os indicadores."
+              : kpis
+                ? `${isStale ? "Período anterior: " : ""}${formatPeriod(kpis.current.start, kpis.current.end)} · sinais para decidir em 30 segundos`
+                : loadState === "error"
+                  ? "Indicadores indisponíveis no momento."
+                  : "Carregando os sinais da experiência…"}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -151,11 +167,12 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
             </Select>
           </div>
           {presetDraft === "custom" ? <>
-            <div className="space-y-1"><label htmlFor="dashboard-period-start" className="text-xs font-medium text-muted-foreground">De</label><Input id="dashboard-period-start" type="date" value={customStart} max={customEnd} onChange={(e)=>setCustomStart(e.target.value)} /></div>
-            <div className="space-y-1"><label htmlFor="dashboard-period-end" className="text-xs font-medium text-muted-foreground">Até</label><Input id="dashboard-period-end" type="date" value={customEnd} min={customStart} max={today} onChange={(e)=>setCustomEnd(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="dashboard-period-start" className="text-xs font-medium text-muted-foreground">De</label><Input id="dashboard-period-start" type="date" value={customStart} max={today} aria-invalid={Boolean(invalidCustomPeriod)} onChange={(e)=>setCustomStart(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="dashboard-period-end" className="text-xs font-medium text-muted-foreground">Até</label><Input id="dashboard-period-end" type="date" value={customEnd} max={today} aria-invalid={Boolean(invalidCustomPeriod)} onChange={(e)=>setCustomEnd(e.target.value)} /></div>
             <Button type="button" variant="secondary" onClick={() => {
-              if (!customStart || !customEnd || customStart > customEnd || customEnd > today) {
-                setPeriodError("Escolha um intervalo válido.");
+              const error = customPeriodError({ preset: "custom", customStart, customEnd }, today);
+              if (error) {
+                setPeriodError(error);
                 return;
               }
               commitPeriod({ preset: "custom", customStart, customEnd });
@@ -172,7 +189,7 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
         </div>
       </div>
 
-      {periodError ? <p role="alert" className="rounded-xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">{periodError}</p> : null}
+      {invalidCustomPeriod || periodError ? <p role="alert" className="rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm text-warning">{invalidCustomPeriod ?? periodError}</p> : null}
       {snapshot?.primaryQuestionConfigurationUnavailable ? (
         <p role="alert" className="rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm text-warning">
           A pergunta principal de avaliação não pôde ser validada. Confira a configuração da pesquisa para liberar a leitura de saúde.
@@ -185,7 +202,7 @@ export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string
           Atualizando indicadores…{isStale ? " Os números abaixo ainda são do período anterior." : ""}
         </p>
       ) : null}
-      {loadState === "error" ? (
+      {loadState === "error" && !invalidCustomPeriod ? (
         <Card className="border-danger/20 bg-danger-soft"><CardContent className="p-5 text-sm text-danger" role="alert">
           {snapshot ? "Não foi possível atualizar os indicadores. Os números abaixo são do período anterior." : "Não foi possível carregar os indicadores. Tente novamente."}
         </CardContent></Card>

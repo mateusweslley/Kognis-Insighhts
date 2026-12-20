@@ -26,17 +26,52 @@ export function parseDashboardPeriodUrlState(query: string, today: string): Dash
     : "30";
   const start = params.get("start");
   const end = params.get("end");
-  const hasValidCustom = isDateOnly(start) && isDateOnly(end) && start <= end;
+  const hasDateOnlyCustom = isDateOnly(start) && isDateOnly(end);
 
-  if (preset === "custom" && !hasValidCustom) {
-    return { preset: "30", customStart: addDays(today, -29), customEnd: today };
-  }
-
+  // Um personalizado inválido continua personalizado: a interface mostra o
+  // aviso e mantém De/Até editáveis, em vez de trocar silenciosamente para
+  // 30 dias e fazer a URL discordar do que a pessoa pediu.
   return {
     preset,
-    customStart: hasValidCustom ? start : addDays(today, -29),
-    customEnd: hasValidCustom ? end : today,
+    customStart: hasDateOnlyCustom ? start : addDays(today, -29),
+    customEnd: hasDateOnlyCustom ? end : today,
   };
+}
+
+export function customPeriodError(state: DashboardPeriodUrlState, today: string): string | null {
+  if (state.preset !== "custom") return null;
+  if (!isDateOnly(state.customStart) || !isDateOnly(state.customEnd)) {
+    return "Intervalo personalizado inválido. Ajuste as datas De e Até para continuar.";
+  }
+  if (state.customStart > state.customEnd) {
+    return "Intervalo personalizado inválido: a data inicial está depois da final. Ajuste De ou Até para continuar.";
+  }
+  if (state.customEnd > today) {
+    return "Intervalo personalizado inválido: a data final está no futuro. Ajuste Até para continuar.";
+  }
+  const days = (Date.parse(`${state.customEnd}T12:00:00Z`) - Date.parse(`${state.customStart}T12:00:00Z`)) / 86_400_000 + 1;
+  if (days > 366) {
+    return "Intervalo personalizado inválido: o máximo é 366 dias. Ajuste De ou Até para continuar.";
+  }
+  return null;
+}
+
+export function syncDashboardPeriodUrlState(
+  current: DashboardPeriodUrlState,
+  search: string,
+  today: string,
+): DashboardPeriodUrlState {
+  const next = parseDashboardPeriodUrlState(search, today);
+  return buildDashboardPeriodQuery(next) === buildDashboardPeriodQuery(current) ? current : next;
+}
+
+export function syncDeepAnalysisUrlState(
+  current: DeepAnalysisUrlState,
+  search: string,
+  today: string,
+): DeepAnalysisUrlState {
+  const next = parseDeepAnalysisUrlState(search, today);
+  return buildDeepAnalysisQuery(next) === buildDeepAnalysisQuery(current) ? current : next;
 }
 
 export function buildDashboardPeriodQuery(state: DashboardPeriodUrlState): string {

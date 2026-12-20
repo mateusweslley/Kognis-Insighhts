@@ -10,9 +10,13 @@ fica em `/dashboard/analise-profunda` e responde por que o sinal aconteceu.
 - Filtros combináveis e refletidos na URL, para compartilhar e voltar sem perder contexto.
   Cada mudança relevante cria uma entrada de histórico (a busca entra após uma
   pausa na digitação); voltar/avançar restaura o recorte, e o retorno à Visão
-  geral preserva o período, inclusive o personalizado. Pesquisa/causa
-  inexistentes na URL são normalizadas para “Todas” sem contar como filtro
-  ativo. Durante uma atualização, o recorte anterior permanece visível e
+  geral preserva o período, inclusive o personalizado. A URL é a fonte de
+  verdade também na remontagem da tela (`pageshow`), para voltar da Visão
+  geral não restaurar período/filtros antigos. Pesquisa/causa inexistentes
+  na URL são normalizadas para “Todas” sem contar como filtro ativo. Um
+  intervalo personalizado inválido não vira 30 dias em silêncio: a tela
+  avisa o que ajustar em De/Até e não carrega/exporta até ficar válido.
+  Durante uma atualização, o recorte anterior permanece visível e
   identificado como anterior, sem piscar para zero.
 - Comentários ordenáveis por recentes ou piores notas, sem expor dados de contato.
 - Exportação CSV somente do recorte filtrado.

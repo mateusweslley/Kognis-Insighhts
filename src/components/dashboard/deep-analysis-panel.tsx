@@ -21,10 +21,12 @@ import {
   buildDashboardPeriodQuery,
   buildDeepAnalysisQuery,
   countActiveDeepAnalysisFilters,
+  customPeriodError,
   deepAnalysisSummaryText,
   evolutionAxisLabels,
   normalizeDeepAnalysisFilters,
   parseDeepAnalysisUrlState,
+  syncDeepAnalysisUrlState,
   type DeepAnalysisUrlState,
 } from "@/lib/dashboard-url-state";
 import type {
@@ -77,44 +79,54 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
     [searchDraft, urlState],
   );
   const isStale = payload !== null && payloadQuery !== query;
+  const invalidCustomPeriod = customPeriodError(urlState, today);
 
-  const commitState = useCallback((next: DeepAnalysisUrlState, mode: "push" | "replace" | "none" = "push") => {
-    const nextQuery = buildDeepAnalysisQuery(next);
-    if (nextQuery === buildDeepAnalysisQuery(urlStateRef.current)) return;
+  const applyState = useCallback((next: DeepAnalysisUrlState) => {
     urlStateRef.current = next;
     setUrlState(next);
     setCustomStartDraft(next.customStart);
     setCustomEndDraft(next.customEnd);
     searchDraftRef.current = next.filters.search;
     setSearchDraft(next.filters.search);
-    setPeriodError(null);
+    setPeriodError(customPeriodError(next, today));
+  }, [today]);
+
+  const commitState = useCallback((next: DeepAnalysisUrlState, mode: "push" | "replace" | "none" = "push") => {
+    const nextQuery = buildDeepAnalysisQuery(next);
+    if (nextQuery === buildDeepAnalysisQuery(urlStateRef.current)) return;
+    applyState(next);
     if (mode !== "none" && typeof window !== "undefined") {
       const url = `${window.location.pathname}?${nextQuery}`;
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     }
-  }, []);
+  }, [applyState]);
 
-  // Canonicaliza a URL inicial sem criar uma entrada extra e sincroniza o
-  // estado quando o navegador volta/avança entre recortes já visitados.
+  // A URL é a fonte de verdade. Além de popstate (voltar/avançar com o painel
+  // montado), sincronizamos na montagem e em pageshow: ao voltar da Visão
+  // geral, o painel remonta depois do popstate e o Next pode restaurar um
+  // initialQuery antigo do cache de rota — sem isto, a URL dizia preset=90
+  // e a tela mostrava 30 dias/causa anterior.
   useEffect(() => {
-    const canonical = buildDeepAnalysisQuery(parseDeepAnalysisUrlState(window.location.search, today));
-    if (window.location.search.replace(/^\?/, "") !== canonical) {
-      window.history.replaceState(null, "", `${window.location.pathname}?${canonical}`);
-    }
-    const onPopState = () => {
-      const next = parseDeepAnalysisUrlState(window.location.search, today);
-      urlStateRef.current = next;
-      setUrlState(next);
-      setCustomStartDraft(next.customStart);
-      setCustomEndDraft(next.customEnd);
-      searchDraftRef.current = next.filters.search;
-      setSearchDraft(next.filters.search);
-      setPeriodError(null);
+    const syncFromLocation = () => {
+      const next = syncDeepAnalysisUrlState(urlStateRef.current, window.location.search, today);
+      if (next !== urlStateRef.current) acceptedQueryRef.current = null;
+      // Aplica mesmo se o recorte é o mesmo: drafts/erro podem ter ficado
+      // de um estado antigo restaurado junto com a página.
+      applyState(next);
+      const canonical = buildDeepAnalysisQuery(next);
+      if (window.location.search.replace(/^\?/, "") !== canonical) {
+        window.history.replaceState(null, "", `${window.location.pathname}?${canonical}`);
+      }
     };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [today]);
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    window.addEventListener("pageshow", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("pageshow", syncFromLocation);
+    };
+  }, [applyState, today]);
 
   // A busca só vira uma entrada de histórico depois de uma pausa na digitação
   // (ou Enter), para voltar não percorrer cada tecla.
@@ -129,7 +141,15 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
   }, [commitState, searchDraft]);
 
   useEffect(() => {
-    if (acceptedQueryRef.current === query) return;
+    if (invalidCustomPeriod) {
+      // Sem fetch e sem loading persistente: o aviso do período explica o
+      // que ajustar; números anteriores, se existirem, ficam identificados.
+      setState(payload ? "ready" : "error");
+      return;
+    }
+    // Só pula a busca se o payload exibido já é deste recorte. Se o painel
+    // remontou com payload/accepted de outro recorte, busca de novo.
+    if (acceptedQueryRef.current === query && payloadQuery === query) return;
     let active = true;
     acceptedQueryRef.current = null;
     setState("loading");
@@ -158,7 +178,7 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
       })
       .catch(() => { if (active) setState("error"); });
     return () => { active = false; };
-  }, [commitState, query, retry, today]);
+  }, [commitState, invalidCustomPeriod, payload, payloadQuery, query, retry, today]);
 
   const withPendingSearch = useCallback((next: DeepAnalysisUrlState): DeepAnalysisUrlState => ({
     ...next,
@@ -182,20 +202,24 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
 
   const changeCustomStart = (value: string) => {
     setCustomStartDraft(value);
-    if (!value || value > customEndDraft) {
-      setPeriodError("Escolha um intervalo válido.");
+    const candidate = { ...urlStateRef.current, preset: "custom" as const, customStart: value, customEnd: customEndDraft };
+    const error = customPeriodError(candidate, today);
+    if (error) {
+      setPeriodError(error);
       return;
     }
-    commitState(withPendingSearch({ ...urlStateRef.current, preset: "custom", customStart: value, customEnd: customEndDraft }));
+    commitState(withPendingSearch(candidate));
   };
 
   const changeCustomEnd = (value: string) => {
     setCustomEndDraft(value);
-    if (!value || customStartDraft > value || value > today) {
-      setPeriodError("Escolha um intervalo válido.");
+    const candidate = { ...urlStateRef.current, preset: "custom" as const, customStart: customStartDraft, customEnd: value };
+    const error = customPeriodError(candidate, today);
+    if (error) {
+      setPeriodError(error);
       return;
     }
-    commitState(withPendingSearch({ ...urlStateRef.current, preset: "custom", customStart: customStartDraft, customEnd: value }));
+    commitState(withPendingSearch(candidate));
   };
 
   const analysis = payload?.analysis ?? null;
@@ -203,12 +227,16 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
     ? normalizeDeepAnalysisFilters(filters, analysis.availableSurveys, analysis.availableCauses)
     : filters;
   const activeFilterCount = countActiveDeepAnalysisFilters(effectiveFilters);
-  const summaryText = deepAnalysisSummaryText({
-    state: analysis?.status === "error" ? "error" : state,
-    sampleSize: analysis && analysis.status !== "error" ? analysis.current.sampleSize : null,
-    confidenceLabel: analysis && analysis.status !== "error" ? analysis.current.confidence.label : null,
-    isStale,
-  });
+  const summaryText = invalidCustomPeriod
+    ? payload
+      ? "Intervalo inválido · mostrando o recorte anterior até você ajustar De/Até."
+      : "Intervalo inválido · ajuste De/Até para carregar a análise."
+    : deepAnalysisSummaryText({
+        state: analysis?.status === "error" ? "error" : state,
+        sampleSize: analysis && analysis.status !== "error" ? analysis.current.sampleSize : null,
+        confidenceLabel: analysis && analysis.status !== "error" ? analysis.current.confidence.label : null,
+        isStale,
+      });
 
   return (
     <section className="space-y-5" aria-labelledby="deep-analysis-heading">
@@ -226,11 +254,17 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
             {payload ? ` ${isStale ? "Recorte anterior: " : ""}${formatPeriod(payload.period.start, payload.period.end)}.` : ""}
           </p>
         </div>
-        <Button asChild variant="secondary">
-          <a href={`/api/dashboard/deep-analysis?${exportQuery}&format=csv`}>
+        {invalidCustomPeriod ? (
+          <Button type="button" variant="secondary" disabled title="Ajuste o intervalo personalizado para exportar">
             <Download className="mr-2 h-4 w-4" /> Exportar recorte CSV
-          </a>
-        </Button>
+          </Button>
+        ) : (
+          <Button asChild variant="secondary">
+            <a href={`/api/dashboard/deep-analysis?${exportQuery}&format=csv`}>
+              <Download className="mr-2 h-4 w-4" /> Exportar recorte CSV
+            </a>
+          </Button>
+        )}
       </div>
 
       <Card className="shadow-subtle">
@@ -252,10 +286,10 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
             {preset === "custom" ? (
               <>
                 <Field label="De" htmlFor="deep-start">
-                  <Input id="deep-start" type="date" value={customStartDraft} max={customEndDraft} onChange={(event) => changeCustomStart(event.target.value)} />
+                  <Input id="deep-start" type="date" value={customStartDraft} max={today} aria-invalid={Boolean(invalidCustomPeriod)} onChange={(event) => changeCustomStart(event.target.value)} />
                 </Field>
                 <Field label="Até" htmlFor="deep-end">
-<Input id="deep-end" type="date" value={customEndDraft} min={customStartDraft} max={today} onChange={(event) => changeCustomEnd(event.target.value)} />
+<Input id="deep-end" type="date" value={customEndDraft} max={today} aria-invalid={Boolean(invalidCustomPeriod)} onChange={(event) => changeCustomEnd(event.target.value)} />
                 </Field>
               </>
             ) : null}
@@ -320,7 +354,11 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
               </Button>
             ) : null}
           </div>
-          {periodError ? <p role="alert" className="mt-3 text-sm text-danger">{periodError}</p> : null}
+          {invalidCustomPeriod || periodError ? (
+            <p role="alert" className="mt-3 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm text-warning">
+              {invalidCustomPeriod ?? periodError}
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -336,7 +374,10 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
           Atualizando recorte… Os números abaixo ainda são do recorte anterior.
         </p>
       ) : null}
-      {state === "error" ? (
+      {invalidCustomPeriod && !payload ? (
+        <EmptyCard title="Ajuste o intervalo personalizado." description="A data inicial precisa ser anterior ou igual à final, dentro dos últimos 366 dias. Assim que De/Até estiver válido, a análise carrega neste recorte." />
+      ) : null}
+      {state === "error" && !invalidCustomPeriod ? (
         <Card className="border-danger/20 bg-danger-soft">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-danger" role="alert">
             <span>{payload ? "Não foi possível atualizar a análise profunda. Os números abaixo são do recorte anterior." : "Não foi possível carregar a análise profunda."}</span>
