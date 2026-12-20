@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ActionToast } from "@/components/ui/action-toast";
@@ -28,6 +28,18 @@ import {
   getMetricOptionsForQuestion,
   getMetricOptionsForSurvey,
 } from "@/lib/dashboard-metric-compat";
+import { loadMetricData, type LoadedMetricData } from "@/lib/dashboard-metric-loader";
+import { resolveMetric } from "@/lib/dashboard-metric-resolver";
+import {
+  recommendedWidgetSize,
+  widgetGridClasses,
+  widgetSizeById,
+  widgetSizeFromDimensions,
+  widgetSizeWarning,
+  widgetSizes,
+  type WidgetSizeId,
+} from "@/lib/dashboard-widget-presentation";
+import { WidgetRenderer } from "@/components/dashboard/widget-renderer";
 import {
   loadWidgetMetricState,
   WidgetMetricStateView,
@@ -58,6 +70,7 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [highlightedWidgetId, setHighlightedWidgetId] = useState<string | null>(null);
+  const [isEditingDashboard, setIsEditingDashboard] = useState(false);
   const dismissMessage = useCallback(() => setMessage(null), []);
 
   useEffect(() => {
@@ -128,10 +141,22 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
             <p className="mt-1 text-sm text-muted-foreground">{dashboard.description}</p>
           ) : null}
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setIsAdding(true)} disabled={formIsOpen}>
-          <Plus className="mr-2 h-4 w-4" />
-          Adicionar widget
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant={isEditingDashboard ? "default" : "secondary"}
+            size="sm"
+            aria-pressed={isEditingDashboard}
+            onClick={() => setIsEditingDashboard((value) => !value)}
+          >
+            {isEditingDashboard ? <Check className="mr-2 h-4 w-4" /> : <SlidersHorizontal className="mr-2 h-4 w-4" />}
+            {isEditingDashboard ? "Concluir edição" : "Editar dashboard"}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setIsAdding(true)} disabled={formIsOpen}>
+            <Plus className="mr-2 h-4 w-4" />
+            Adicionar widget
+          </Button>
+        </div>
       </div>
 
 
@@ -176,7 +201,7 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {widgets.map((widget, index) => (
             <WidgetCard
               key={widget.id}
@@ -184,6 +209,8 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
               widgets={widgets}
               index={index}
               highlighted={highlightedWidgetId === widget.id}
+              editing={isEditingDashboard}
+              surveyTitle={surveys.find((survey) => survey.id === widget.survey_id)?.title}
               onChanged={async (feedback) => {
                 await refreshWidgets();
                 if (feedback) setMessage(feedback);
@@ -202,6 +229,8 @@ function WidgetCard({
   widgets,
   index,
   highlighted,
+  editing,
+  surveyTitle,
   onChanged,
   onEdit,
 }: {
@@ -209,6 +238,8 @@ function WidgetCard({
   widgets: DashboardWidget[];
   index: number;
   highlighted?: boolean;
+  editing?: boolean;
+  surveyTitle?: string;
   onChanged: (feedback?: string) => Promise<void>;
   onEdit: () => void;
 }) {
@@ -254,58 +285,83 @@ function WidgetCard({
     await onChanged("Análise excluída.");
   }
 
+  const size = widgetSizeFromDimensions(widget.width, widget.height);
+  const sizeWarning = widgetSizeWarning(widget.metric, widget.visualization, size);
+
   return (
-    <Card className={highlighted ? "ring-2 ring-brand ring-offset-2 transition" : "transition"}>
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <CardTitle className="text-base">{widget.title}</CardTitle>
-        <div className="flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => move("up")}
-            disabled={index === 0}
-            aria-label="Mover para cima"
-          >
-            ↑
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => move("down")}
-            disabled={index === widgets.length - 1}
-            aria-label="Mover para baixo"
-          >
-            ↓
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onEdit} aria-label="Editar">
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setIsConfirmingDelete(true)}
-            aria-label="Excluir"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+    <Card
+      className={`${widgetGridClasses(size)} flex flex-col overflow-hidden shadow-subtle transition ${
+        highlighted ? "ring-2 ring-brand ring-offset-2" : ""
+      } ${editing ? "border-brand/30" : ""}`}
+    >
+      <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+        <div className="min-w-0">
+          <CardTitle className="truncate text-base">{widget.title}</CardTitle>
+          <CardDescription className="mt-0.5 truncate text-xs">
+            {surveyTitle ?? "Pesquisa não selecionada"}
+            {editing ? ` · tamanho ${size.label}` : ""}
+          </CardDescription>
         </div>
+        {editing ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => move("up")}
+              disabled={index === 0}
+              aria-label="Mover para cima"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => move("down")}
+              disabled={index === widgets.length - 1}
+              aria-label="Mover para baixo"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={onEdit} aria-label="Editar análise">
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setIsConfirmingDelete(true)}
+              aria-label="Excluir análise"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : null}
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-1 flex-col pt-1">
         <WidgetMetricStateView
           state={metricState}
           visualization={widget.visualization}
+          metricType={widget.metric}
           onRetry={retryMetricLoad}
         />
+        {editing && sizeWarning ? (
+          <p className="mt-4 rounded-xl border border-warning/25 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning">
+            {sizeWarning} Edite a análise para ajustar o tamanho.
+          </p>
+        ) : null}
       </CardContent>
 
       {isConfirmingDelete ? (
         <div className="border-t border-border p-4">
           <p className="text-sm text-text-primary">Excluir esta análise?</p>
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="destructive" onClick={remove} disabled={isDeleting}>
+            <Button type="button" size="sm" variant="destructive" onClick={remove} disabled={isDeleting}>
               {isDeleting ? "Excluindo…" : "Excluir"}
             </Button>
             <Button
+              type="button"
               size="sm"
               variant="secondary"
               onClick={() => setIsConfirmingDelete(false)}
@@ -319,7 +375,6 @@ function WidgetCard({
     </Card>
   );
 }
-
 function WidgetForm({
   dashboardId,
   surveys,
@@ -343,6 +398,14 @@ function WidgetForm({
     widget?.visualization ?? "kpi",
   );
   const [title, setTitle] = useState(widget?.title ?? "");
+  const [sizeId, setSizeId] = useState<WidgetSizeId>(
+    widget
+      ? widgetSizeFromDimensions(widget.width, widget.height).id
+      : recommendedWidgetSize("response_count", "kpi").id,
+  );
+  const [sizeTouched, setSizeTouched] = useState(Boolean(widget));
+  const [previewData, setPreviewData] = useState<LoadedMetricData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [metricSearch, setMetricSearch] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -408,16 +471,51 @@ function WidgetForm({
     }
   }, [questionsLoaded, metric, visualization]);
 
+  // Tamanho recomendado acompanha a análise até o usuário escolher outro.
+  useEffect(() => {
+    if (!sizeTouched) setSizeId(recommendedWidgetSize(metric, visualization).id);
+  }, [metric, visualization, sizeTouched]);
+
+  // Prévia com os dados reais da pesquisa selecionada, renderizada pelo
+  // mesmo componente do dashboard — o que você vê é o que será salvo.
+  useEffect(() => {
+    let active = true;
+    if (!surveyId) {
+      setPreviewData(null);
+      setPreviewLoading(false);
+      return;
+    }
+    setPreviewLoading(true);
+    void loadMetricData(surveyId).then(
+      (loaded) => {
+        if (!active) return;
+        setPreviewData(loaded);
+        setPreviewLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setPreviewData(null);
+        setPreviewLoading(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [surveyId]);
+
   async function handleSave() {
     setIsSaving(true);
     setError(null);
 
+    const size = widgetSizeById(sizeId);
     const payload = {
-      title: title.trim() || "Análise",
+      title: title.trim() || selectedMetricOption?.label || "Nova análise",
       survey_id: surveyId || null,
       question_id: questionId || null,
       metric,
       visualization,
+      width: size.width,
+      height: size.height,
     };
 
     const result = widget
@@ -439,17 +537,70 @@ function WidgetForm({
 
   return (
     <div className="space-y-4">
-        <div className="rounded-2xl border border-brand/20 bg-brand-soft/60 p-4" aria-label="Prévia da análise">
-          <p className="text-xs font-bold uppercase tracking-wide text-brand">Prévia</p>
-          <p className="mt-2 text-lg font-bold text-text-primary">{previewTitle}</p>
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            {selectedMetricOption?.description ?? "Escolha um modelo de análise para ver o que será mostrado."}
-          </p>
-          <p className="mt-3 text-xs font-medium text-text-secondary">
-            {surveys.find((survey) => survey.id === surveyId)?.title ?? "Selecione uma pesquisa"}
-            {selectedQuestion ? ` · ${selectedQuestion.title}` : " · nível da pesquisa"}
-            {` · ${dashboardVisualizationLabels[visualization]}`}
-          </p>
+        <div aria-label="Prévia da análise">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-brand">Prévia · igual ao dashboard</p>
+            <span className="text-xs font-medium text-muted-foreground">
+              Tamanho {widgetSizeById(sizeId).label}
+              {!sizeTouched ? " (recomendado)" : ""}
+            </span>
+          </div>
+          <Card className={`${widgetGridClasses(widgetSizeById(sizeId))} flex flex-col overflow-hidden shadow-subtle`}>
+            <CardHeader className="pb-2">
+              <CardTitle className="truncate text-base">{previewTitle}</CardTitle>
+              <CardDescription className="mt-0.5 truncate text-xs">
+                {surveys.find((survey) => survey.id === surveyId)?.title ?? "Selecione uma pesquisa"}
+                {selectedQuestion ? ` · ${selectedQuestion.title}` : " · nível da pesquisa"}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col pt-1">
+              {!surveyId ? (
+                <p className="rounded-xl bg-surface-muted px-4 py-3 text-sm leading-6 text-muted-foreground">
+                  Selecione uma pesquisa para ver a prévia com os dados reais.{" "}
+                  {selectedMetricOption?.description ?? ""}
+                </p>
+              ) : previewLoading && !previewData ? (
+                <div role="status" aria-live="polite" aria-label="Carregando prévia">
+                  <div className="h-6 w-28 animate-pulse rounded-full bg-surface-muted" />
+                  <div className="mt-4 h-12 w-36 animate-pulse rounded-xl bg-surface-muted" />
+                  <div className="mt-3 h-4 w-52 max-w-full animate-pulse rounded bg-surface-muted" />
+                </div>
+              ) : previewData?.error ? (
+                <p role="alert" className="rounded-xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">
+                  Não foi possível carregar os dados para a prévia. Você ainda pode salvar e conferir no dashboard.
+                </p>
+              ) : previewData ? (
+                <WidgetRenderer
+                  metric={resolveMetric(
+                    {
+                      id: widget?.id ?? "preview",
+                      dashboard_id: dashboardId,
+                      title: previewTitle,
+                      survey_id: surveyId,
+                      question_id: questionId || null,
+                      metric,
+                      visualization,
+                      config: {},
+                      position: widget?.position ?? 1,
+                      width: widgetSizeById(sizeId).width,
+                      height: widgetSizeById(sizeId).height,
+                      created_at: "",
+                      updated_at: "",
+                    },
+                    previewData.data,
+                    previewData.questions,
+                  )}
+                  visualization={visualization}
+                  metricType={metric}
+                />
+              ) : null}
+            </CardContent>
+          </Card>
+          {widgetSizeWarning(metric, visualization, widgetSizeById(sizeId)) ? (
+            <p role="alert" className="mt-3 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm leading-6 text-warning">
+              {widgetSizeWarning(metric, visualization, widgetSizeById(sizeId))}
+            </p>
+          ) : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="widget-survey">Pesquisa</Label>
@@ -503,6 +654,29 @@ function WidgetForm({
             {getAvailableVisualizationsForMetric(metric).map((v) => (
               <option key={v} value={v}>
                 {dashboardVisualizationLabels[v]}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-end justify-between gap-3">
+            <Label htmlFor="widget-size">Tamanho no dashboard</Label>
+            <span className="text-xs text-muted-foreground">
+              Recomendado: {recommendedWidgetSize(metric, visualization).label}
+            </span>
+          </div>
+          <Select
+            id="widget-size"
+            value={sizeId}
+            onChange={(event) => {
+              setSizeId(event.target.value as WidgetSizeId);
+              setSizeTouched(true);
+            }}
+          >
+            {widgetSizes.map((size) => (
+              <option key={size.id} value={size.id}>
+                {size.label} — {size.description}
               </option>
             ))}
           </Select>

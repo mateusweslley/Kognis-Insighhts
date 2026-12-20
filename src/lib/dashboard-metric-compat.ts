@@ -54,10 +54,13 @@ const metricsByQuestionType: Record<SurveyQuestionType, DashboardMetric[]> = {
 
 export const surveyLevelMetrics: DashboardMetric[] = ["response_count", "trend", "top_topics"];
 const visualizationsByMetric: Record<DashboardMetric, DashboardVisualization[]> = {
-  response_count:["kpi"], answered_count:["kpi"], completion_rate:["kpi"], average:["kpi","bar","line"], median:["kpi"], sum:["kpi"], minimum:["kpi"], maximum:["kpi"],
-  distribution:["bar","pie","table"], ranking:["bar","table"], top_option_share:["kpi"], positive_percent:["kpi"], negative_percent:["kpi"], balance:["kpi"],
-  trend:["line","bar"], average_trend:["line","bar"], nps:["kpi"], promoters_percent:["kpi"], passives_percent:["kpi"], detractors_percent:["kpi"],
-  text_volume:["kpi"], recent_comments:["table"], top_terms:["bar","table"], contact_coverage:["kpi"], top_topics:["bar","table"],
+  // KPI aqui é o indicador rico (contexto, faixas/evolução e leitura), não
+  // um número solto. Quando a série/faixas contam a história melhor, barras
+  // e linha também ficam disponíveis.
+  response_count:["kpi","bar","line"], answered_count:["kpi","bar","line"], completion_rate:["kpi"], average:["kpi","bar","line"], median:["kpi"], sum:["kpi"], minimum:["kpi"], maximum:["kpi"],
+  distribution:["bar","pie","table"], ranking:["bar","table"], top_option_share:["kpi","bar"], positive_percent:["kpi","bar"], negative_percent:["kpi","bar"], balance:["kpi","bar"],
+  trend:["line","bar"], average_trend:["line","bar"], nps:["kpi","bar"], promoters_percent:["kpi","bar"], passives_percent:["kpi","bar"], detractors_percent:["kpi","bar"],
+  text_volume:["kpi","bar","line"], recent_comments:["table"], top_terms:["bar","table"], contact_coverage:["kpi"], top_topics:["bar","table"],
 };
 export const dashboardMetricLabels = Object.fromEntries(Object.values(dashboardMetricCatalog).map((o)=>[o.metric,o.label])) as Record<DashboardMetric,string>;
 export const dashboardVisualizationLabels: Record<DashboardVisualization,string> = { kpi:"Indicador (KPI)", bar:"Barras", pie:"Pizza", line:"Linha", table:"Tabela" };

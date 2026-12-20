@@ -77,6 +77,11 @@ describe("getAvailableVisualizationsForMetric", () => {
   it("average permite kpi, bar, line", () => {
     expect(getAvailableVisualizationsForMetric("average")).toEqual(["kpi", "bar", "line"]);
   });
+
+  it("NPS e volume não ficam presos ao KPI solto", () => {
+    expect(getAvailableVisualizationsForMetric("nps")).toEqual(["kpi", "bar"]);
+    expect(getAvailableVisualizationsForMetric("response_count")).toEqual(["kpi", "bar", "line"]);
+  });
 });
 
 describe("isVisualizationValidForMetric", () => {

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { WidgetRenderer } from "@/components/dashboard/widget-renderer";
 import { loadMetricData, type LoadedMetricData } from "@/lib/dashboard-metric-loader";
 import { resolveMetric, type MetricResult } from "@/lib/dashboard-metric-resolver";
-import type { DashboardVisualization, DashboardWidget } from "@/types/dashboard";
+import type { DashboardMetric, DashboardVisualization, DashboardWidget } from "@/types/dashboard";
 
 export type WidgetMetricState =
   | { status: "loading" }
@@ -47,17 +47,22 @@ export async function loadWidgetMetricState(
 export function WidgetMetricStateView({
   state,
   visualization,
+  metricType,
   onRetry,
 }: {
   state: WidgetMetricState;
   visualization: DashboardVisualization;
+  metricType?: DashboardMetric;
   onRetry: () => void;
 }) {
   if (state.status === "loading") {
     return (
-      <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
-        Carregando…
-      </p>
+      <div role="status" aria-live="polite" aria-label="Carregando análise">
+        <div className="h-6 w-28 animate-pulse rounded-full bg-surface-muted" />
+        <div className="mt-4 h-12 w-36 animate-pulse rounded-xl bg-surface-muted" />
+        <div className="mt-3 h-4 w-52 max-w-full animate-pulse rounded bg-surface-muted" />
+        <div className="mt-5 h-2.5 animate-pulse rounded-full bg-surface-muted" />
+      </div>
     );
   }
 
@@ -77,7 +82,7 @@ export function WidgetMetricStateView({
       {state.status === "empty" ? (
         <p className="mb-3 text-sm text-muted-foreground">{state.message}</p>
       ) : null}
-      <WidgetRenderer metric={state.result} visualization={visualization} />
+      <WidgetRenderer metric={state.result} visualization={visualization} metricType={metricType} />
     </div>
   );
 }

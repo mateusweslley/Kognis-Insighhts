@@ -17,11 +17,18 @@ describe("dashboard templates internos", () => {
     expect(custom).not.toBeNull();
   });
 
-  it("template nps gera widgets base sem fórmula de NPS", () => {
+  it("templates nascem com título útil e tamanho recomendado", () => {
+    for (const template of internalDashboardTemplates) {
+      for (const widget of template.widgets) {
+        expect(widget.title.length).toBeGreaterThan(3);
+        expect(widget.width).toBeGreaterThanOrEqual(1);
+        expect(widget.height).toBeGreaterThanOrEqual(1);
+      }
+    }
     const nps = internalDashboardTemplates.find((t) => t.id === "nps");
-    expect(nps).toBeDefined();
-    // Não deve haver widget com métrica nps (pendência de fórmula).
-    expect(nps?.widgets.some((w) => w.metric === "nps")).toBe(false);
+    // Sem pesquisa/pergunta amarrada, o template não finge um NPS: volume,
+    // evolução e temas primeiro; NPS entra pelo builder com prévia real.
+    expect(nps?.widgets.map((w) => w.metric)).toEqual(["response_count", "trend", "top_topics"]);
   });
 
   it("getDashboardTemplates retorna lista mapeada", () => {
