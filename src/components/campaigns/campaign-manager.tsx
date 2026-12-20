@@ -37,6 +37,11 @@ import {
   validateCampaignAdminInput,
   type CampaignAdminFormInput,
 } from "@/lib/campaign-admin-utils";
+import {
+  COUPON_LIMIT_PRESETS,
+  DEFAULT_COUPON_LIMIT,
+  getCouponLimitUsage,
+} from "@/lib/campaign-coupon-limit";
 import { isClaimExpired } from "@/lib/campaign-utils";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -106,7 +111,7 @@ const defaultForm: CampaignFormState = {
   status: "draft",
   startsAt: "",
   endsAt: "",
-  maxClaimsTotal: "",
+  maxClaimsTotal: String(DEFAULT_COUPON_LIMIT),
   identityRequirement: "none",
   claimValidityDays: "",
   completionMessage: "",
@@ -321,6 +326,7 @@ export function CampaignManager({
       companyId,
       editingCampaignId: editingCampaign?.id ?? null,
       currentCampaignStatus: editingCampaign?.status ?? null,
+      issuedClaimsCount: editingCampaign?.claims_count ?? 0,
       availableSurveys: surveys,
       existingCampaigns: campaigns,
     });
@@ -466,6 +472,14 @@ export function CampaignManager({
     setError(null);
 
     const effectiveSurveyId = campaign.linked_survey_id ?? campaign.survey_id ?? null;
+
+    if (nextStatus === "active" && campaign.reward && campaign.max_claims_total === null) {
+      setError(
+        `Defina um limite de cupons antes de ativar esta campanha. Edite a campanha e escolha um preset ou valor personalizado (padrão seguro: ${DEFAULT_COUPON_LIMIT}).`,
+      );
+      setIsLoading(false);
+      return;
+    }
 
     if (nextStatus === "active" && effectiveSurveyId) {
       const conflict = findActiveCampaignConflict(effectiveSurveyId, campaigns, {
@@ -907,12 +921,29 @@ export function CampaignManager({
                   4. Regras básicas de emissão
                 </h3>
                 <div className="grid gap-4 md:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="campaign-max-claims">Limite total de recompensas (opcional)</Label>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="campaign-max-claims">
+                      Limite de cupons emitidos{form.rewardEnabled ? " *" : " (opcional)"}
+                    </Label>
+                    <div className="flex flex-wrap gap-2" aria-label="Limites sugeridos">
+                      {COUPON_LIMIT_PRESETS.map((preset) => (
+                        <Button
+                          key={preset}
+                          type="button"
+                          size="sm"
+                          variant={form.maxClaimsTotal === String(preset) ? "default" : "secondary"}
+                          onClick={() =>
+                            setForm((current) => ({ ...current, maxClaimsTotal: String(preset) }))
+                          }
+                        >
+                          {preset} cupons
+                        </Button>
+                      ))}
+                    </div>
                     <Input
                       id="campaign-max-claims"
                       type="number"
-                      min="1"
+                      min={Math.max(1, editingCampaign?.claims_count ?? 1)}
                       step="1"
                       value={form.maxClaimsTotal}
                       onChange={(event) =>
@@ -921,11 +952,27 @@ export function CampaignManager({
                           maxClaimsTotal: event.target.value,
                         }))
                       }
-                      placeholder="Sem limite"
+                      placeholder={`Personalizado (padrão seguro: ${DEFAULT_COUPON_LIMIT})`}
+                      aria-describedby="campaign-max-claims-help"
                     />
-                    <p className="text-xs text-muted-foreground">
-                      Quantidade máxima total de recompensas emitidas por esta campanha.
+                    <p id="campaign-max-claims-help" className="text-xs leading-5 text-muted-foreground">
+                      Escolha um limite sugerido ou informe um valor personalizado. Ex.: 200 emite
+                      cupons só para os 200 primeiros. Você pode aumentar depois; reduzir abaixo do
+                      já emitido é bloqueado e cupons existentes continuam válidos.
+                      {editingCampaign
+                        ? ` Já emitidos: ${editingCampaign.claims_count ?? 0}.`
+                        : ` Se ficar em branco com recompensa ativa, usaremos ${DEFAULT_COUPON_LIMIT}.`}
                     </p>
+                    {editingCampaign ? (
+                      <CouponLimitUsageView
+                        issued={editingCampaign.claims_count ?? 0}
+                        limit={
+                          form.maxClaimsTotal.trim()
+                            ? Number(form.maxClaimsTotal)
+                            : DEFAULT_COUPON_LIMIT
+                        }
+                      />
+                    ) : null}
                   </div>
 
                   <div className="space-y-2">
@@ -1145,6 +1192,9 @@ export function CampaignManager({
                         {campaign.description}
                       </p>
                     ) : null}
+                    {reward ? (
+                      <CouponLimitUsageView issued={claimsCount} limit={campaign.max_claims_total} />
+                    ) : null}
                   </div>
 
                   {/* S3.10 — Controles de Ciclo de Vida por Estado */}
@@ -1257,6 +1307,57 @@ export function CampaignManager({
           })}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+
+function CouponLimitUsageView({
+  issued,
+  limit,
+}: {
+  issued: number;
+  limit: number | null | undefined;
+}) {
+  const usage = getCouponLimitUsage(issued, limit);
+  const tone =
+    usage.state === "exhausted"
+      ? "border-danger/25 bg-danger-soft text-danger"
+      : usage.state === "warning" || usage.state === "unlimited"
+        ? "border-warning/25 bg-warning-soft text-warning"
+        : "border-border bg-surface text-text-secondary";
+  const barTone =
+    usage.state === "exhausted"
+      ? "bg-danger"
+      : usage.state === "warning"
+        ? "bg-warning"
+        : "bg-brand";
+
+  return (
+    <div className={`max-w-xl rounded-lg border px-3 py-2 text-xs leading-5 ${tone}`} role={usage.state === "ok" ? undefined : "alert"}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="font-semibold">
+          {usage.state === "exhausted"
+            ? "Limite de cupons atingido"
+            : usage.state === "warning"
+              ? "Limite de cupons quase atingido"
+              : "Limite de cupons"}
+        </strong>
+        <span>{usage.label}</span>
+      </div>
+      {usage.percentUsed !== null ? (
+        <div
+          className="mt-2 h-2 overflow-hidden rounded-full bg-surface-muted"
+          role="progressbar"
+          aria-label="Percentual do limite de cupons usado"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={usage.percentUsed}
+        >
+          <div className={`h-full rounded-full ${barTone}`} style={{ width: `${usage.percentUsed}%` }} />
+        </div>
+      ) : null}
+      <p className="mt-1">{usage.message}</p>
     </div>
   );
 }
@@ -1450,16 +1551,7 @@ function CampaignDetailsPanel({
               <CheckCircle2 className="h-4 w-4 text-brand" />
               Operação
             </div>
-            <p className="text-2xl font-semibold text-text-primary">
-              {typeof campaign.max_claims_total === "number"
-                ? `${claimsCount} / ${campaign.max_claims_total}`
-                : claimsCount}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {typeof campaign.max_claims_total === "number"
-                ? "recompensas emitidas do limite total"
-                : "recompensas emitidas (sem limite máximo)"}
-            </p>
+            <CouponLimitUsageView issued={claimsCount} limit={campaign.max_claims_total} />
             <p className="text-xs font-medium text-text-secondary">
               Situação: {campaignDisplayStatusLabels[lifecycle.displayStatus]}
             </p>

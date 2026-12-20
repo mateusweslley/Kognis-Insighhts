@@ -62,5 +62,6 @@ export type SubmissionGatewayResult = {
   responseId: string | null;
   completionMessage: string | null;
   reward: IssuedRewardPayload | null;
+  rewardStatus?: SubmissionEligibilityStatus | null;
   error: string | null;
 };

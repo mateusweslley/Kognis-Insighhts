@@ -1,12 +1,15 @@
+import { COUPON_LIMIT_REACHED_MESSAGE } from "@/lib/campaign-coupon-limit";
 import { isValidCampaignCodeMode, isValidCampaignRewardType } from "@/lib/campaign-utils";
 import { isDynamicResponseAnswers } from "@/lib/response-utils";
 import { createClient } from "@/lib/supabase/client";
 import type { CampaignCodeMode, CampaignRewardType } from "@/types/campaign";
 import type { ResponseAnswers } from "@/types/response";
-import type {
-  IssuedRewardPayload,
-  SubmissionGatewayInput,
-  SubmissionGatewayResult,
+import {
+  submissionEligibilityStatuses,
+  type IssuedRewardPayload,
+  type SubmissionEligibilityStatus,
+  type SubmissionGatewayInput,
+  type SubmissionGatewayResult,
 } from "@/types/submission";
 
 type RpcErrorLike = {
@@ -160,12 +163,23 @@ export function normalizeGatewayRpcData(raw: unknown): SubmissionGatewayResult {
       : null;
 
   const reward = normalizeIssuedRewardPayload(record.reward, completionMessage);
+  const rewardStatus =
+    typeof record.reward_status === "string" &&
+    submissionEligibilityStatuses.includes(record.reward_status as SubmissionEligibilityStatus)
+      ? (record.reward_status as SubmissionEligibilityStatus)
+      : reward
+        ? "issued"
+        : null;
 
   return {
     submitted: record.submitted !== false,
     responseId,
-    completionMessage: reward?.completion_message ?? completionMessage,
+    completionMessage:
+      reward?.completion_message ??
+      completionMessage ??
+      (rewardStatus === "out_of_stock" ? COUPON_LIMIT_REACHED_MESSAGE : null),
     reward,
+    rewardStatus,
     error: null,
   };
 }

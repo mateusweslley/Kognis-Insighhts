@@ -495,4 +495,23 @@ describe("Sprint 3 — Administração de Campanhas e Recompensas (campaign-admi
     expect(fixedPreview.reward?.code).toBe("PROMO20");
     expect(resolveCampaignCompletionMessage("   ")).toBe(DEFAULT_CAMPAIGN_COMPLETION_MESSAGE);
   });
+
+  it("limite de cupons: aplica padrão seguro, permite aumentar e bloqueia reduzir abaixo do emitido", () => {
+    const blank = validateCampaignAdminInput(makeBaseAdminInput({ maxClaimsTotal: "" }));
+    expect(blank.valid).toBe(true);
+    if (blank.valid) expect(blank.data.max_claims_total).toBe(200);
+
+    const increased = validateCampaignAdminInput(
+      makeBaseAdminInput({ maxClaimsTotal: 500 }),
+      { issuedClaimsCount: 200 },
+    );
+    expect(increased.valid).toBe(true);
+
+    const reducedBelowIssued = validateCampaignAdminInput(
+      makeBaseAdminInput({ maxClaimsTotal: 199 }),
+      { issuedClaimsCount: 200 },
+    );
+    expect(reducedBelowIssued.valid).toBe(false);
+    expect(reducedBelowIssued.error).toContain("já emitidos");
+  });
 });
