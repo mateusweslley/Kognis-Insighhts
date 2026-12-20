@@ -164,19 +164,13 @@ export function AuthCard({ mode }: AuthCardProps) {
               <CardTitle>Confirme seu e-mail</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm leading-6 text-muted-foreground">
-                Enviamos um link de confirmação para seu e-mail. Confirme sua conta para
-                continuar no Kognis Insights.
+              <p className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-medium leading-6 text-teal-900">
+                {message ??
+                  "Enviamos um link de confirmação para seu e-mail. Confirme sua conta para continuar no Kognis Insights."}
                 {pilotHandoff
                   ? " Depois de confirmar, você cai direto na configuração do piloto."
                   : ""}
               </p>
-
-              {message ? (
-                <p className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900">
-                  {message}
-                </p>
-              ) : null}
 
               {error ? (
                 <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
