@@ -23,6 +23,26 @@ type WidgetRendererProps = {
   visualization: DashboardVisualization;
 };
 
+/**
+ * Eixo X legível no mobile: o Recharts pula rótulos que não cabem
+ * (preserveStartEnd + minTickGap) em vez de sobrepor, com fonte menor e
+ * leve inclinação. O texto completo continua na tabela e no tooltip.
+ */
+const readableXAxisProps = {
+  interval: "preserveStartEnd",
+  minTickGap: 28,
+  tick: { fontSize: 11 },
+  tickMargin: 8,
+  angle: -24,
+  textAnchor: "end",
+  height: 48,
+} as const;
+
+export function truncateAxisLabel(label: string, maxLength = 14): string {
+  const text = String(label ?? "");
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
+}
+
 const pieColors = ["#7c3aed", "#22c55e", "#f59e0b", "#38bdf8", "#f97316", "#ef4444"];
 
 export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
@@ -75,9 +95,9 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
     return (
       <div>
         <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={data}>
+          <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="name" />
+            <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 14)} />
             <YAxis allowDecimals={false} />
             <Tooltip formatter={(value, _name, item) => [`${value} (${formatPercent(item.payload.pct)})`, "Quantidade"]} />
             <Bar dataKey="value" fill="#7c3aed" />
@@ -94,9 +114,9 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
     if (visualization === "bar") {
       return (
         <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={data}>
+          <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="name" />
+            <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 12)} />
             <YAxis allowDecimals={false} />
             <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
             <Bar dataKey="value" fill="#7c3aed" />
@@ -107,9 +127,9 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
 
     return (
       <ResponsiveContainer width="100%" height={200}>
-        <LineChart data={data}>
+        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="name" />
+          <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 12)} />
           <YAxis allowDecimals={false} />
           <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
           <Line type="monotone" dataKey="value" stroke="#7c3aed" strokeWidth={2} dot={false} />
@@ -147,9 +167,9 @@ export function WidgetRenderer({ metric, visualization }: WidgetRendererProps) {
 
     return (
       <ResponsiveContainer width="100%" height={200}>
-        <BarChart data={data}>
+        <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="name" />
+          <XAxis dataKey="name" {...readableXAxisProps} tickFormatter={(value: string) => truncateAxisLabel(value, 14)} />
           <YAxis allowDecimals={false} />
           <Tooltip formatter={(value) => [formatMetricValue(Number(value)), "Valor"]} />
           <Bar dataKey="count" fill="#7c3aed" />

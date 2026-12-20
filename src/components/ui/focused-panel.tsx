@@ -5,6 +5,11 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import {
+  isTopFocusedPanel,
+  openFocusedPanelCount,
+  registerFocusedPanel,
+} from "@/components/ui/focused-panel-stack";
 import { cn } from "@/lib/utils";
 
 type FocusedPanelProps = {
@@ -39,6 +44,7 @@ export function FocusedPanel({
   layer = 50,
 }: FocusedPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
+  const panelId = useId();
   const titleId = useId();
   const descriptionId = useId();
   const onCloseRef = useRef(onClose);
@@ -55,11 +61,12 @@ export function FocusedPanel({
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
     const previousOverflow = document.body.style.overflow;
+    const unregisterPanel = registerFocusedPanel(panelId, layer);
     document.body.style.overflow = "hidden";
 
     const frame = requestAnimationFrame(() => {
       const panel = panelRef.current;
-      if (!panel) return;
+      if (!panel || !isTopFocusedPanel(panelId)) return;
       const firstField = panel.querySelector<HTMLElement>(
         "[data-autofocus], input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled])",
       );
@@ -67,8 +74,12 @@ export function FocusedPanel({
     });
 
     function handleKeyDown(event: KeyboardEvent) {
+      // Painéis embaixo do topo ignoram o teclado: Esc fecha só o superior
+      // e o Tab fica preso no painel que o usuário está vendo.
+      if (!isTopFocusedPanel(panelId)) return;
       if (event.key === "Escape" && !disableCloseRef.current) {
         event.preventDefault();
+        event.stopPropagation();
         onCloseRef.current();
         return;
       }
@@ -94,11 +105,23 @@ export function FocusedPanel({
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      window.scrollTo(scrollX, scrollY);
-      previouslyFocused?.focus({ preventScroll: true });
+      const wasTop = isTopFocusedPanel(panelId);
+      unregisterPanel();
+      const panelsRemain = openFocusedPanelCount() > 0;
+      if (!panelsRemain) {
+        document.body.style.overflow = previousOverflow;
+      }
+      // Só o painel do topo devolve foco/scroll. Se ainda há um workspace
+      // embaixo, o foco volta para o controle que abriu este painel dentro
+      // dele, sem mexer no scroll da página nem fechar o workspace.
+      if (wasTop) {
+        if (!panelsRemain) window.scrollTo(scrollX, scrollY);
+        if (previouslyFocused?.isConnected) {
+          previouslyFocused.focus({ preventScroll: true });
+        }
+      }
     };
-  }, [open]);
+  }, [open, panelId, layer]);
 
   if (!open || typeof document === "undefined") return null;
 
@@ -109,7 +132,7 @@ export function FocusedPanel({
         aria-label={closeLabel}
         className="absolute inset-0 h-full w-full cursor-default bg-slate-950/45 backdrop-blur-[2px]"
         onClick={() => {
-          if (!disableClose) onClose();
+          if (!disableClose && isTopFocusedPanel(panelId)) onClose();
         }}
         tabIndex={-1}
       />

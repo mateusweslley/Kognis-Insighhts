@@ -86,7 +86,7 @@ export function SurveyResponsesPanel({ survey, responses, error }: SurveyRespons
             {responses.map((response) => (
               <div
                 key={response.id}
-                className="grid gap-3 rounded-md border border-border bg-surface-muted px-4 py-3 md:grid-cols-[150px_1fr_auto] md:items-center"
+                className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-md border border-border bg-surface-muted px-4 py-3 md:grid-cols-[150px_minmax(0,1fr)_auto] md:items-center"
               >
                 <div>
                   <p className="text-sm font-medium text-text-primary">
@@ -97,7 +97,7 @@ export function SurveyResponsesPanel({ survey, responses, error }: SurveyRespons
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-text-primary">{response.respondentLabel}</p>
+                  <p className="break-words text-sm font-semibold text-text-primary">{response.respondentLabel}</p>
                   <p className="mt-1 break-words text-sm leading-6 text-muted-foreground">
                     {response.summary}
                   </p>

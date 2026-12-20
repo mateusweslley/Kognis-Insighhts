@@ -37,7 +37,7 @@ export function AppShellClient({ children, companyName }: AppShellClientProps) {
 
       <div className="min-w-0 flex-1">
         <AppTopbar companyName={companyName} onMenuClick={() => setIsSidebarOpen(true)} />
-        <main className="px-4 py-8 sm:px-6 lg:px-8 lg:py-10">{children}</main>
+        <main className="min-w-0 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">{children}</main>
       </div>
     </div>
   );

@@ -23,6 +23,13 @@ Editar pesquisa, abrir perguntas/QR, criar dashboard e adicionar widget abriam s
 
 Sem schema novo e sem alterar dados, widgets ou pesquisas existentes.
 
+## Correções do teste de preview
+
+- **Pilha de painéis:** somente o painel do topo responde a Esc, Tab e clique no fundo. Fechar “Editar pergunta” volta ao workspace na aba Perguntas, com foco e rolagem preservados, sem fechar o workspace.
+- **Novo dashboard confiável:** o painel de criação fica montado independentemente do carregamento da lista; falha ao carregar mostra alerta com “Tentar novamente” e não deixa o botão sem resposta.
+- **Mobile sem overflow:** listas de Pesquisas e Respostas usam colunas `minmax(0,1fr)` e cards contidos, sem corte do botão Gerenciar.
+- **Eixo X legível:** gráficos pulam rótulos que não cabem, usam fonte menor/inclinação leve e truncam o rótulo; texto completo permanece na tabela e no tooltip.
+
 ## Próximas fatias possíveis
 
 - Aplicar o mesmo padrão a campanhas, respostas e configurações da empresa.

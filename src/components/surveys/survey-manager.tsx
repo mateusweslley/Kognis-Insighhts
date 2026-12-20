@@ -507,24 +507,24 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
       ) : null}
 
       {surveys.length > 0 ? (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {surveys.map((survey) => (
-            <Card key={survey.id} className={highlightedSurveyId === survey.id ? "ring-2 ring-brand ring-offset-2 transition" : "transition"}>
+            <Card key={survey.id} className={highlightedSurveyId === survey.id ? "min-w-0 overflow-hidden ring-2 ring-brand ring-offset-2 transition" : "min-w-0 overflow-hidden transition"}>
               <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate text-base font-semibold text-text-primary md:text-lg">{survey.title}</h2>
+                    <h2 className="min-w-0 max-w-full truncate text-base font-semibold text-text-primary md:text-lg">{survey.title}</h2>
                     <span className={`rounded-md border px-2 py-1 text-xs font-medium ${getSurveyStatusStyle(survey.status)}`}>
                       {surveyStatusLabels[survey.status]}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                  <p className="mt-2 line-clamp-2 max-w-3xl break-words text-sm leading-6 text-muted-foreground">
                     {survey.description || "Sem descrição."}
                   </p>
                 </div>
-                <div className="grid grid-cols-[1fr_auto] gap-2 md:flex md:items-center md:justify-end">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 md:flex md:items-center md:justify-end">
                   <Button
-                    className="w-full md:w-auto"
+                    className="w-full min-w-0 md:w-auto"
                     size="sm"
                     onClick={() => openWorkspace(survey, "questions")}
                     disabled={isLoading}

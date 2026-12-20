@@ -90,13 +90,13 @@ export function ResponsesPanel({ surveys, responseCounts, error }: ResponsesPane
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {filteredSurveys.map((survey) => (
-          <Card key={survey.id}>
+          <Card key={survey.id} className="min-w-0 overflow-hidden">
             <CardContent className="flex h-full flex-col gap-5 p-5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-text-primary">{survey.title}</p>
-                <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+                <p className="max-w-full truncate text-sm font-semibold text-text-primary">{survey.title}</p>
+                <p className="mt-2 line-clamp-2 break-words text-sm leading-6 text-muted-foreground">
                   {survey.description || "Sem descrição."}
                 </p>
               </div>
@@ -106,7 +106,7 @@ export function ResponsesPanel({ surveys, responseCounts, error }: ResponsesPane
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">respostas</p>
               </div>
-              <Button className="mt-auto w-full" asChild>
+              <Button className="mt-auto w-full min-w-0" asChild>
                 <Link href={`/respostas/${survey.id}`}>
                   Ver respostas
                   <ArrowRight className="h-4 w-4" />

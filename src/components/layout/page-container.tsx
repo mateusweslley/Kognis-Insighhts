@@ -16,7 +16,7 @@ const sizeClassNames = {
 
 export function PageContainer({ children, className, size = "default" }: PageContainerProps) {
   return (
-    <div className={cn("mx-auto w-full space-y-7", sizeClassNames[size], className)}>
+    <div className={cn("mx-auto w-full min-w-0 space-y-7", sizeClassNames[size], className)}>
       {children}
     </div>
   );

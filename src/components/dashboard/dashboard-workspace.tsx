@@ -49,11 +49,21 @@ export function DashboardWorkspace({
   const dismissMessage = useCallback(() => setMessage(null), []);
 
   async function loadDashboards() {
-    const result = await getDashboards(companyId);
-    setDashboards(result.dashboards);
-    if (result.error && dashboards === null) {
-      setError(result.error);
+    try {
+      const result = await getDashboards(companyId);
+      setDashboards(result.dashboards);
+      if (result.error) setError(result.error);
+    } catch {
+      // Sem isto, uma falha de rede deixava dashboards=null para sempre e o
+      // botão "Novo dashboard" parecia morto: o painel nem era montado.
+      setDashboards([]);
+      setError("Não foi possível carregar os dashboards agora. Você ainda pode criar um novo.");
     }
+  }
+
+  function openCreatePanel() {
+    setError(null);
+    setIsCreating(true);
   }
 
   useEffect(() => {
@@ -97,17 +107,22 @@ export function DashboardWorkspace({
       <ActionToast message={message} onDismiss={dismissMessage} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight text-text-primary">Dashboard</h1>
-        <Button variant="ghost" size="sm" onClick={() => setIsCreating(true)}>
+        <Button type="button" variant="ghost" size="sm" className="min-h-10" aria-haspopup="dialog" aria-expanded={isCreating} onClick={openCreatePanel}>
           <Plus className="mr-1 h-4 w-4" /> Novo dashboard
         </Button>
       </div>
 
+      {error && !isCreating ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => { setError(null); setDashboards(null); void loadDashboards(); }}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : null}
+
       {dashboards === null ? (
         <p className="text-sm text-muted-foreground">Carregando dashboard…</p>
-      ) : error && dashboards === null ? (
-        <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
       ) : (
         <>
           <div className="relative">
@@ -132,30 +147,30 @@ export function DashboardWorkspace({
           ) : (
             <DashboardOverview surveys={surveys} totalCampaigns={totalCampaigns} error={overviewError} />
           )}
-          <FocusedPanel
-            open={isCreating}
-            title="Novo dashboard"
-            description="Crie um painel focado sem perder a visão atual. Ao concluir, ele abre automaticamente."
-            onClose={() => { setIsCreating(false); setError(null); }}
-            disableClose={isLoading}
-            size="lg"
-          >
-            <CreateDashboardForm
-              name={name}
-              setName={setName}
-              templateId={templateId}
-              setTemplateId={setTemplateId}
-              isLoading={isLoading}
-              error={error}
-              onCancel={() => {
-                setIsCreating(false);
-                setError(null);
-              }}
-              onCreate={handleCreate}
-            />
-          </FocusedPanel>
         </>
       )}
+      <FocusedPanel
+        open={isCreating}
+        title="Novo dashboard"
+        description="Crie um painel focado sem perder a visão atual. Ao concluir, ele abre automaticamente."
+        onClose={() => { setIsCreating(false); setError(null); }}
+        disableClose={isLoading}
+        size="lg"
+      >
+        <CreateDashboardForm
+          name={name}
+          setName={setName}
+          templateId={templateId}
+          setTemplateId={setTemplateId}
+          isLoading={isLoading}
+          error={error}
+          onCancel={() => {
+            setIsCreating(false);
+            setError(null);
+          }}
+          onCreate={handleCreate}
+        />
+      </FocusedPanel>
     </div>
   );
 }
