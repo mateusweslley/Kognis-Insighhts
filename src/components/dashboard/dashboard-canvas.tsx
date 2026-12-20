@@ -1,9 +1,12 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { ActionToast } from "@/components/ui/action-toast";
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { FocusedPanel } from "@/components/ui/focused-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,6 +56,9 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
   const [isAdding, setIsAdding] = useState(false);
   const [editingWidget, setEditingWidget] = useState<DashboardWidget | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [message, setMessage] = useState<string | null>(null);
+  const [highlightedWidgetId, setHighlightedWidgetId] = useState<string | null>(null);
+  const dismissMessage = useCallback(() => setMessage(null), []);
 
   useEffect(() => {
     let active = true;
@@ -114,6 +120,7 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
 
   return (
     <div className="space-y-5">
+      <ActionToast message={message} onDismiss={dismissMessage} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-text-primary">{dashboard.name}</h2>
@@ -128,30 +135,30 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
       </div>
 
 
-      {isAdding ? (
-        <WidgetForm
-          dashboardId={dashboard.id}
-          surveys={surveys}
-          onCancel={() => setIsAdding(false)}
-          onSaved={async () => {
-            setIsAdding(false);
-            await refreshWidgets();
-          }}
-        />
-      ) : null}
-
-      {editingWidget ? (
-        <WidgetForm
-          dashboardId={dashboard.id}
-          surveys={surveys}
-          widget={editingWidget}
-          onCancel={() => setEditingWidget(null)}
-          onSaved={async () => {
-            setEditingWidget(null);
-            await refreshWidgets();
-          }}
-        />
-      ) : null}
+      <FocusedPanel
+        open={isAdding || editingWidget !== null}
+        title={editingWidget ? "Editar análise" : "Adicionar widget"}
+        description="Configure uma análise por vez, com prévia da escolha. Ao salvar, o widget aparece destacado no dashboard."
+        onClose={() => { setIsAdding(false); setEditingWidget(null); }}
+        size="lg"
+      >
+        {isAdding || editingWidget ? (
+          <WidgetForm
+            dashboardId={dashboard.id}
+            surveys={surveys}
+            widget={editingWidget}
+            onCancel={() => { setIsAdding(false); setEditingWidget(null); }}
+            onSaved={async (widgetId) => {
+              const wasEditing = Boolean(editingWidget);
+              setIsAdding(false);
+              setEditingWidget(null);
+              await refreshWidgets();
+              setHighlightedWidgetId(widgetId);
+              setMessage(wasEditing ? "Análise atualizada." : "Widget adicionado ao dashboard.");
+            }}
+          />
+        ) : null}
+      </FocusedPanel>
 
       {widgets.length === 0 && !formIsOpen ? (
         <div className="grid gap-4 rounded-lg border border-dashed border-border p-10 text-center">
@@ -176,7 +183,11 @@ export function DashboardCanvas({ dashboardId, companyId }: DashboardCanvasProps
               widget={widget}
               widgets={widgets}
               index={index}
-              onChanged={refreshWidgets}
+              highlighted={highlightedWidgetId === widget.id}
+              onChanged={async (feedback) => {
+                await refreshWidgets();
+                if (feedback) setMessage(feedback);
+              }}
               onEdit={() => setEditingWidget(widget)}
             />
           ))}
@@ -190,13 +201,15 @@ function WidgetCard({
   widget,
   widgets,
   index,
+  highlighted,
   onChanged,
   onEdit,
 }: {
   widget: DashboardWidget;
   widgets: DashboardWidget[];
   index: number;
-  onChanged: () => Promise<void>;
+  highlighted?: boolean;
+  onChanged: (feedback?: string) => Promise<void>;
   onEdit: () => void;
 }) {
   const [metricState, setMetricState] = useState<WidgetMetricState>({ status: "loading" });
@@ -230,7 +243,7 @@ function WidgetCard({
     const next = [...widgets];
     [next[index], next[otherIndex]] = [next[otherIndex], next[index]];
     await reorderDashboardWidgets(next.map((item, i) => ({ id: item.id, position: i + 1 })));
-    await onChanged();
+    await onChanged("Ordem das análises atualizada.");
   }
 
   async function remove() {
@@ -238,11 +251,11 @@ function WidgetCard({
     await deleteDashboardWidget(widget.id);
     setIsDeleting(false);
     setIsConfirmingDelete(false);
-    await onChanged();
+    await onChanged("Análise excluída.");
   }
 
   return (
-    <Card>
+    <Card className={highlighted ? "ring-2 ring-brand ring-offset-2 transition" : "transition"}>
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <CardTitle className="text-base">{widget.title}</CardTitle>
         <div className="flex items-center gap-1">
@@ -318,7 +331,7 @@ function WidgetForm({
   surveys: Survey[];
   widget?: DashboardWidget | null;
   onCancel: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (widgetId: string) => Promise<void>;
 }) {
   const isEditing = Boolean(widget);
   const [surveyId, setSurveyId] = useState<string>(widget?.survey_id ?? "");
@@ -411,25 +424,33 @@ function WidgetForm({
       ? await updateDashboardWidget(widget.id, payload)
       : await createDashboardWidget({ dashboard_id: dashboardId, ...payload });
 
-    if (result.error) {
-      setError(result.error);
+    if (result.error || !result.widget) {
+      setError(result.error ?? "Não foi possível salvar a análise.");
       setIsSaving(false);
       return;
     }
 
     setIsSaving(false);
-    await onSaved();
+    await onSaved(result.widget.id);
   }
 
+  const selectedMetricOption = metricOptions.find((option) => option.metric === metric);
+  const previewTitle = title.trim() || selectedMetricOption?.label || "Nova análise";
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">
-          {isEditing ? "Editar análise" : "Adicionar widget"}
-        </CardTitle>
-        <CardDescription>Escolha a fonte de dados e a visualização.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <div className="space-y-4">
+        <div className="rounded-2xl border border-brand/20 bg-brand-soft/60 p-4" aria-label="Prévia da análise">
+          <p className="text-xs font-bold uppercase tracking-wide text-brand">Prévia</p>
+          <p className="mt-2 text-lg font-bold text-text-primary">{previewTitle}</p>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            {selectedMetricOption?.description ?? "Escolha um modelo de análise para ver o que será mostrado."}
+          </p>
+          <p className="mt-3 text-xs font-medium text-text-secondary">
+            {surveys.find((survey) => survey.id === surveyId)?.title ?? "Selecione uma pesquisa"}
+            {selectedQuestion ? ` · ${selectedQuestion.title}` : " · nível da pesquisa"}
+            {` · ${dashboardVisualizationLabels[visualization]}`}
+          </p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="widget-survey">Pesquisa</Label>
           <Select
@@ -497,11 +518,7 @@ function WidgetForm({
           />
         </div>
 
-        {error ? (
-          <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button onClick={handleSave} disabled={isSaving || !surveyId}>
@@ -511,7 +528,6 @@ function WidgetForm({
             Cancelar
           </Button>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }

@@ -325,8 +325,10 @@ function EvolutionChart({ insights }: { insights: DashboardInsights }) {
           </div>
         ))}
       </div>
-      <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-        <span>{insights.evolution[0]?.label}</span><span>respostas válidas</span><span>{insights.evolution[insights.evolution.length - 1]?.label}</span>
+      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">{insights.evolution[0]?.label}</span>
+        <span className="hidden shrink-0 sm:inline">respostas válidas</span>
+        <span className="min-w-0 truncate text-right">{insights.evolution[insights.evolution.length - 1]?.label}</span>
       </div>
     </div>
   );

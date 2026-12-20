@@ -19,7 +19,7 @@ export function PageHeader({ title, description, actions, eyebrow, className }: 
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-3xl font-semibold tracking-tight text-text-primary md:text-4xl">
+        <h1 className="break-words text-3xl font-semibold tracking-tight text-text-primary md:text-4xl">
           {title}
         </h1>
         {description ? (
@@ -28,7 +28,7 @@ export function PageHeader({ title, description, actions, eyebrow, className }: 
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 flex-col gap-2 sm:flex-row">{actions}</div> : null}
+      {actions ? <div className="flex min-w-0 flex-col gap-2 sm:flex-row md:shrink-0">{actions}</div> : null}
     </header>
   );
 }

@@ -3,6 +3,7 @@
 import { Check, Clipboard, Download } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +15,7 @@ type SurveyQrCodeProps = {
   surveyTitle: string;
   surveyStatus: SurveyStatus;
   onClose?: () => void;
+  embedded?: boolean;
 };
 
 export function SurveyQrCode({
@@ -21,20 +23,15 @@ export function SurveyQrCode({
   surveyTitle,
   surveyStatus,
   onClose,
+  embedded = false,
 }: SurveyQrCodeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const [publicUrl, setPublicUrl] = useState(`/participar/${surveyId}`);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setPublicUrl(`${window.location.origin}/participar/${surveyId}`);
   }, [surveyId]);
-
-  useEffect(() => {
-    // Ao abrir o QR Code, rola suavemente até o container para ficar visível.
-    containerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
 
   async function copyLink() {
     try {
@@ -61,22 +58,22 @@ export function SurveyQrCode({
     setFeedback("PNG gerado para download.");
   }
 
-  return (
-    <Card ref={containerRef} className="scroll-mt-24">
-      <CardHeader className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+  const content = (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <CardTitle>QR Code da pesquisa</CardTitle>
-          <CardDescription>
+          <h3 className="text-base font-semibold text-text-primary">QR Code da pesquisa</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
             Compartilhe o link público desta pesquisa com consumidores finais.
-          </CardDescription>
+          </p>
         </div>
-        {onClose ? (
+        {onClose && !embedded ? (
           <Button type="button" variant="secondary" onClick={onClose}>
             Fechar
           </Button>
         ) : null}
-      </CardHeader>
-      <CardContent className="grid gap-5 md:grid-cols-[auto_1fr] md:items-center">
+      </div>
+      <div className="grid gap-5 md:grid-cols-[auto_1fr] md:items-center">
         <div className="flex justify-center rounded-md border border-border bg-white p-4">
           <div className="w-full max-w-[320px]">
             <QRCodeCanvas
@@ -108,9 +105,9 @@ export function SurveyQrCode({
           </div>
 
           {surveyStatus !== "active" ? (
-            <p className="rounded-md border border-yellow-400/30 bg-yellow-400/10 px-3 py-2 text-sm text-yellow-100">
+            <FeedbackBanner tone="warning">
               Esta pesquisa não está recebendo respostas públicas no momento.
-            </p>
+            </FeedbackBanner>
           ) : null}
 
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -130,13 +127,15 @@ export function SurveyQrCode({
           </div>
 
           {feedback ? (
-            <p className="flex items-center gap-2 text-sm text-success">
+            <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-success">
               <Check className="h-4 w-4" />
               {feedback}
             </p>
           ) : null}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
+
+  return embedded ? content : <Card><CardContent className="pt-6">{content}</CardContent></Card>;
 }

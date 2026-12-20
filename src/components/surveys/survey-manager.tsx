@@ -14,13 +14,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuestionBuilder } from "@/components/surveys/question-builder";
 import { SurveyQrCode } from "@/components/surveys/survey-qr-code";
+import { ActionToast } from "@/components/ui/action-toast";
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { FocusedPanel } from "@/components/ui/focused-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,6 +45,8 @@ type SurveyManagerProps = {
   initialSurveys: Survey[];
   initialError?: string | null;
 };
+
+type SurveyWorkspaceTab = "questions" | "share" | "settings";
 
 type SurveyFormState = {
   title: string;
@@ -68,9 +73,9 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError ?? null);
-  const [qrSurveyId, setQrSurveyId] = useState<string | null>(null);
-  const [questionSurveyId, setQuestionSurveyId] = useState<string | null>(null);
-  const [nextStepSurveyId, setNextStepSurveyId] = useState<string | null>(null);
+  const [workspaceSurveyId, setWorkspaceSurveyId] = useState<string | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<SurveyWorkspaceTab>("questions");
+  const [highlightedSurveyId, setHighlightedSurveyId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] =
     useState<SurveyQuestionTemplateId>("customer_profile");
 
@@ -78,18 +83,17 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
     () => surveys.find((survey) => survey.id === editingSurveyId),
     [editingSurveyId, surveys],
   );
-  const qrSurvey = useMemo(
-    () => surveys.find((survey) => survey.id === qrSurveyId),
-    [qrSurveyId, surveys],
+  const workspaceSurvey = useMemo(
+    () => surveys.find((survey) => survey.id === workspaceSurveyId),
+    [workspaceSurveyId, surveys],
   );
-  const questionSurvey = useMemo(
-    () => surveys.find((survey) => survey.id === questionSurveyId),
-    [questionSurveyId, surveys],
-  );
-  const nextStepSurvey = useMemo(
-    () => surveys.find((survey) => survey.id === nextStepSurveyId),
-    [nextStepSurveyId, surveys],
-  );
+  const dismissMessage = useCallback(() => setMessage(null), []);
+
+  useEffect(() => {
+    if (!highlightedSurveyId) return;
+    const timeout = window.setTimeout(() => setHighlightedSurveyId(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [highlightedSurveyId]);
 
   function selectTemplate(templateId: SurveyQuestionTemplateId) {
     setSelectedTemplateId(templateId);
@@ -104,12 +108,28 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
     setForm(defaultForm);
     setEditingSurveyId(null);
     setSelectedTemplateId("customer_profile");
+    setWorkspaceSurveyId(null);
     setIsCreating(true);
     setError(null);
     setMessage(null);
   }
 
-  function startEdit(survey: Survey) {
+  function openWorkspace(survey: Survey, tab: SurveyWorkspaceTab) {
+    setIsCreating(false);
+    setWorkspaceSurveyId(survey.id);
+    setWorkspaceTab(tab);
+    setError(null);
+    if (tab === "settings") startEdit(survey, false);
+  }
+
+  function closeWorkspace() {
+    setWorkspaceSurveyId(null);
+    setEditingSurveyId(null);
+    setForm(defaultForm);
+    setError(null);
+  }
+
+  function startEdit(survey: Survey, openPanel = true) {
     const objective = normalizeSurveyObjective(survey.objective);
 
     setForm({
@@ -121,6 +141,10 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
     });
     setEditingSurveyId(survey.id);
     setIsCreating(false);
+    if (openPanel) {
+      setWorkspaceSurveyId(survey.id);
+      setWorkspaceTab("settings");
+    }
     setError(null);
     setMessage(null);
   }
@@ -129,6 +153,7 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
     setForm(defaultForm);
     setEditingSurveyId(null);
     setIsCreating(false);
+    setWorkspaceSurveyId(null);
     setSelectedTemplateId("customer_profile");
     setError(null);
   }
@@ -214,16 +239,22 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
         ? current.map((survey) => (survey.id === savedSurvey.id ? savedSurvey : survey))
         : [savedSurvey, ...current],
     );
+    const wasEditing = Boolean(editingSurvey);
     setMessage(
-      editingSurvey
+      wasEditing
         ? "Pesquisa atualizada com sucesso."
-        : "Pesquisa criada com sucesso. Revise as perguntas antes de publicar.",
+        : "Pesquisa criada. Revise as perguntas antes de publicar.",
     );
-    setNextStepSurveyId(savedSurvey.id);
+    setHighlightedSurveyId(savedSurvey.id);
     setForm(defaultForm);
     setEditingSurveyId(null);
     setIsCreating(false);
-    setQuestionSurveyId(editingSurvey ? questionSurveyId : savedSurvey.id);
+    if (wasEditing) {
+      setWorkspaceSurveyId(null);
+    } else {
+      setWorkspaceSurveyId(savedSurvey.id);
+      setWorkspaceTab("questions");
+    }
     setIsLoading(false);
     router.refresh();
   }
@@ -253,46 +284,14 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
       current.map((item) => (item.id === archivedSurvey.id ? archivedSurvey : item)),
     );
     setMessage("Pesquisa encerrada.");
+    setHighlightedSurveyId(archivedSurvey.id);
     setIsLoading(false);
     router.refresh();
   }
 
-  const shouldShowForm = isCreating || editingSurvey;
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Pesquisas"
-        description="Crie, organize e compartilhe pesquisas com seus clientes."
-        actions={
-          <Button className="w-full sm:w-auto" onClick={startCreate} disabled={isLoading}>
-            <Plus className="h-4 w-4" />
-            Nova pesquisa
-          </Button>
-        }
-      />
-
-      {message ? (
-        <p className="rounded-md border border-success/20 bg-success-soft px-3 py-2 text-sm text-success">
-          {message}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-
-      {shouldShowForm ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{editingSurvey ? "Editar pesquisa" : "Nova pesquisa"}</CardTitle>
-            <CardDescription>
-              Defina as informações básicas da pesquisa e escolha quando ela poderá receber respostas.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+  const surveyForm = (
             <form className="space-y-4" onSubmit={handleSubmit}>
+              {error ? <FeedbackBanner tone="danger">{error}</FeedbackBanner> : null}
               <div className="space-y-2">
                 <Label htmlFor="survey-title">Título</Label>
                 <Input
@@ -417,37 +416,88 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+  );
+
+  return (
+    <div className="space-y-6">
+      <ActionToast message={message} onDismiss={dismissMessage} />
+      <PageHeader
+        title="Pesquisas"
+        description="Crie, organize e compartilhe pesquisas com seus clientes."
+        actions={
+          <Button className="w-full sm:w-auto" onClick={startCreate} disabled={isLoading}>
+            <Plus className="h-4 w-4" />
+            Nova pesquisa
+          </Button>
+        }
+      />
+
+      {error && !isCreating && !workspaceSurvey ? (
+        <FeedbackBanner tone="danger">{error}</FeedbackBanner>
       ) : null}
 
-      {qrSurvey ? (
-        <SurveyQrCode
-          surveyId={qrSurvey.id}
-          surveyTitle={qrSurvey.title}
-          surveyStatus={qrSurvey.status}
-          onClose={() => setQrSurveyId(null)}
-        />
-      ) : null}
+      <FocusedPanel
+        open={isCreating}
+        title="Nova pesquisa"
+        description="Defina as informações básicas e escolha um ponto de partida. Depois você revisa as perguntas sem sair deste fluxo."
+        onClose={cancelForm}
+        disableClose={isLoading}
+        size="lg"
+      >
+        {surveyForm}
+      </FocusedPanel>
 
-      {questionSurvey ? (
-        <QuestionBuilder
-          surveyId={questionSurvey.id}
-          surveyTitle={questionSurvey.title}
-          onClose={() => setQuestionSurveyId(null)}
-        />
-      ) : null}
+      <FocusedPanel
+        open={Boolean(workspaceSurvey)}
+        title={workspaceSurvey?.title ?? "Pesquisa"}
+        description="Gerencie uma tarefa por vez. Ao fechar, você volta para a lista no mesmo ponto."
+        onClose={closeWorkspace}
+        disableClose={isLoading}
+        size="xl"
+      >
+        {workspaceSurvey ? (
+          <div className="space-y-5">
+            <div role="tablist" aria-label="Áreas da pesquisa" className="grid grid-cols-3 gap-1 rounded-xl bg-surface-muted p-1">
+              {([
+                ["questions", "Perguntas"],
+                ["share", "Compartilhar / QR"],
+                ["settings", "Configurações"],
+              ] as const).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === tab}
+                  onClick={() => openWorkspace(workspaceSurvey, tab)}
+                  className={`min-h-10 rounded-lg px-2 text-sm font-semibold transition ${workspaceTab === tab ? "bg-surface text-text-primary shadow-subtle" : "text-muted-foreground hover:text-text-primary"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {workspaceTab === "questions" ? (
+              <QuestionBuilder
+                surveyId={workspaceSurvey.id}
+                surveyTitle={workspaceSurvey.title}
+                embedded
+                onClose={closeWorkspace}
+              />
+            ) : null}
+            {workspaceTab === "share" ? (
+              <SurveyQrCode
+                surveyId={workspaceSurvey.id}
+                surveyTitle={workspaceSurvey.title}
+                surveyStatus={workspaceSurvey.status}
+                embedded
+              />
+            ) : null}
+            {workspaceTab === "settings" ? surveyForm : null}
+          </div>
+        ) : null}
+      </FocusedPanel>
 
-      {nextStepSurvey && !shouldShowForm ? (
-        <NextStepsPanel
-          survey={nextStepSurvey}
-          onOpenQuestions={() => setQuestionSurveyId(nextStepSurvey.id)}
-          onOpenQr={() => setQrSurveyId(nextStepSurvey.id)}
-          onDismiss={() => setNextStepSurveyId(null)}
-        />
-      ) : null}
 
-      {surveys.length === 0 && !shouldShowForm ? (
+      {surveys.length === 0 ? (
         <EmptyState
           title="Nenhuma pesquisa criada ainda."
           description="Comece criando uma pesquisa simples para coletar perfil, compra, satisfação e comentários."
@@ -457,26 +507,26 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
       ) : null}
 
       {surveys.length > 0 ? (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {surveys.map((survey) => (
-            <Card key={survey.id}>
+            <Card key={survey.id} className={highlightedSurveyId === survey.id ? "min-w-0 overflow-hidden ring-2 ring-brand ring-offset-2 transition" : "min-w-0 overflow-hidden transition"}>
               <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate text-base font-semibold text-text-primary md:text-lg">{survey.title}</h2>
+                    <h2 className="min-w-0 max-w-full truncate text-base font-semibold text-text-primary md:text-lg">{survey.title}</h2>
                     <span className={`rounded-md border px-2 py-1 text-xs font-medium ${getSurveyStatusStyle(survey.status)}`}>
                       {surveyStatusLabels[survey.status]}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                  <p className="mt-2 line-clamp-2 max-w-3xl break-words text-sm leading-6 text-muted-foreground">
                     {survey.description || "Sem descrição."}
                   </p>
                 </div>
-                <div className="grid grid-cols-[1fr_auto] gap-2 md:flex md:items-center md:justify-end">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 md:flex md:items-center md:justify-end">
                   <Button
-                    className="w-full md:w-auto"
+                    className="w-full min-w-0 md:w-auto"
                     size="sm"
-                    onClick={() => setQuestionSurveyId(survey.id)}
+                    onClick={() => openWorkspace(survey, "questions")}
                     disabled={isLoading}
                   >
                     <ListChecks className="h-4 w-4" />
@@ -492,7 +542,7 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                       <Button
                         className="justify-start"
                         variant="ghost"
-                        onClick={() => setQuestionSurveyId(survey.id)}
+                        onClick={() => openWorkspace(survey, "questions")}
                         disabled={isLoading}
                       >
                         <ListChecks className="h-4 w-4" />
@@ -501,7 +551,7 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                       <Button
                         className="justify-start"
                         variant="ghost"
-                        onClick={() => setQrSurveyId(survey.id)}
+                        onClick={() => openWorkspace(survey, "share")}
                         disabled={isLoading}
                       >
                         <QrCode className="h-4 w-4" />
@@ -516,7 +566,7 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                       <Button
                         className="justify-start"
                         variant="ghost"
-                        onClick={() => startEdit(survey)}
+                        onClick={() => openWorkspace(survey, "settings")}
                         disabled={isLoading}
                       >
                         <Edit3 className="h-4 w-4" />
@@ -540,63 +590,6 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
         </div>
       ) : null}
     </div>
-  );
-}
-
-function NextStepsPanel({
-  survey,
-  onOpenQuestions,
-  onOpenQr,
-  onDismiss,
-}: {
-  survey: Survey;
-  onOpenQuestions: () => void;
-  onOpenQr: () => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Card>
-      <CardContent className="space-y-4 p-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-success">
-              <CheckCircle2 className="h-4 w-4" />
-              Pesquisa pronta para avançar
-            </div>
-            <h2 className="mt-2 text-xl font-semibold text-text-primary">{survey.title}</h2>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Próximos passos: revise as perguntas, veja como o cliente enxergará a pesquisa e gere o QR Code quando estiver tudo pronto.
-            </p>
-          </div>
-          <Button variant="ghost" size="icon" onClick={onDismiss}>
-            <X className="h-4 w-4" />
-            <span className="sr-only">Ocultar próximos passos</span>
-          </Button>
-        </div>
-        <div className="grid gap-2 md:grid-cols-4">
-          <Button className="w-full" variant="secondary" onClick={onOpenQuestions}>
-            <ListChecks className="h-4 w-4" />
-            Configurar perguntas
-          </Button>
-          <Button className="w-full" variant="secondary" asChild>
-            <Link href={`/pesquisas/${survey.id}/preview`} target="_blank">
-              <ExternalLink className="h-4 w-4" />
-              Visualizar pesquisa
-            </Link>
-          </Button>
-          <Button className="w-full" variant="secondary" onClick={onOpenQr}>
-            <QrCode className="h-4 w-4" />
-            Gerar QR Code
-          </Button>
-          <Button className="w-full" variant="secondary" asChild>
-            <Link href={`/participar/${survey.id}`} target="_blank">
-              <ExternalLink className="h-4 w-4" />
-              Compartilhar pesquisa
-            </Link>
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
