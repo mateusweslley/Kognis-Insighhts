@@ -176,7 +176,7 @@ describe("server dashboard KPI source", () => {
     const { surveysQuery } = setup([], [], {}, surveyRows);
     const result = await loadCurrentDashboardKpiSourceData(asOf);
 
-    expect(surveysQuery.select).toHaveBeenCalledWith("id,status,primary_question_id", { count: "exact" });
+    expect(surveysQuery.select).toHaveBeenCalledWith("id,title,status,primary_question_id", { count: "exact" });
     expect(surveysQuery.eq).toHaveBeenCalledWith("company_id", "company-owned");
     expect(surveysQuery.order).toHaveBeenCalledWith("id", { ascending: true });
     expect(surveysQuery.limit).toHaveBeenCalledTimes(1);

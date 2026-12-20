@@ -26,7 +26,7 @@ function source(primaryQuestionId: string | null): DashboardKpiSourceData {
   return {
     asOf: "2026-10-18T12:00:00.000Z",
     company: { status: "success", data: { id: "company-1" } },
-    surveys: { status: "success", data: [{ id: "survey-1", status: "active" }] },
+    surveys: { status: "success", data: [{ id: "survey-1", title: "Pesquisa", status: "active" }] },
     questions: { status: "success", data: [ratingQuestion] },
     responses: {
       status: "success",

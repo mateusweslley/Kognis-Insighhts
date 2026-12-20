@@ -99,6 +99,9 @@ export function DashboardKpiPanel() {
             <div className="space-y-1"><label htmlFor="dashboard-period-end" className="text-xs font-medium text-muted-foreground">Até</label><Input id="dashboard-period-end" type="date" value={customEnd} min={customStart} max={today} onChange={(e)=>setCustomEnd(e.target.value)} /></div>
             <Button type="button" variant="secondary" onClick={() => { if (!customStart || !customEnd || customStart > customEnd) { setPeriodError("Escolha um intervalo válido."); return; } setPeriodError(null); setAppliedQuery(`preset=custom&start=${customStart}&end=${customEnd}`); }}>Aplicar</Button>
           </> : null}
+          <Button asChild variant="secondary">
+            <Link href={`/dashboard/analise-profunda?${appliedQuery}`}>Análise profunda <ArrowRight className="ml-1 h-4 w-4" /></Link>
+          </Button>
           {hasError ? (
             <Button type="button" variant="secondary" onClick={() => { setSnapshot(null); setLoadState("loading"); setRetryAttempt((value) => value + 1); }}>
               Tentar novamente
