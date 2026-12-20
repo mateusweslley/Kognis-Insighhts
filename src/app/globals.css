@@ -86,3 +86,29 @@ body {
   background: hsl(var(--brand-soft));
   color: hsl(var(--brand));
 }
+
+/* Landing motion (hero quadrado 1:1): cenas em loop de 12s. */
+.kognis-motion-scene {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  opacity: 0;
+  animation: kognis-motion-scene 12s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+.kognis-motion-paused .kognis-motion-scene {
+  animation-play-state: paused;
+}
+@keyframes kognis-motion-scene {
+  0% { opacity: 0; transform: translateY(14px) scale(0.98); }
+  4% { opacity: 1; transform: translateY(0) scale(1); }
+  16% { opacity: 1; transform: translateY(0) scale(1); }
+  20% { opacity: 0; transform: translateY(-10px) scale(0.99); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.99); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kognis-motion-scene { animation: none; opacity: 0; }
+  .kognis-motion-scene-final { opacity: 1; }
+}
