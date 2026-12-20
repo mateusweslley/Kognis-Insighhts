@@ -1,4 +1,5 @@
 import { serializeCsvCell } from "@/lib/csv-cell";
+import { normalizeDeepAnalysisFilters } from "@/lib/dashboard-url-state";
 import {
   calculateDashboardEvolution,
   classifyConfidence,
@@ -136,8 +137,20 @@ export function calculateDeepAnalysis(input: {
     startMs: input.previousStartMs,
     endMs: input.previousEndMs,
   });
-  const currentRecords = filterRecords(currentAll, input.filters);
-  const previousRecords = filterRecords(previousAll, input.filters);
+  const availableSurveys = input.datasets.map((dataset) => ({
+    id: dataset.surveyId,
+    title: dataset.surveyTitle,
+    responses: currentAll.filter((record) => record.response.survey_id === dataset.surveyId).length,
+  })).sort((a, b) => b.responses - a.responses || a.title.localeCompare(b.title, "pt-BR"));
+  const availableCauses = countCauses(currentAll);
+  // A URL pode trazer pesquisa/causa que não existe neste recorte. O servidor
+  // devolve os filtros efetivos para a UI não contar um filtro invisível
+  // (select em "Todas") nem zerar a análise por um valor inválido.
+  const filters = input.error
+    ? input.filters
+    : normalizeDeepAnalysisFilters(input.filters, availableSurveys, availableCauses);
+  const currentRecords = filterRecords(currentAll, filters);
+  const previousRecords = filterRecords(previousAll, filters);
   const current = summarize(currentRecords);
   const previous = summarize(previousRecords);
   const conclusive = current.confidence.level !== "insufficient" && previous.confidence.level !== "insufficient";
@@ -146,20 +159,16 @@ export function calculateDeepAnalysis(input: {
     .filter((record) => record.comment)
     .map((record) => toComment(record, surveyTitles));
   const comments = [...commentsAll]
-    .sort((a, b) => input.filters.commentSort === "worst"
+    .sort((a, b) => filters.commentSort === "worst"
       ? a.rating - b.rating || Date.parse(b.createdAt) - Date.parse(a.createdAt)
       : Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 50);
 
   return {
     status: input.error ? "error" : currentRecords.length ? "value" : "no_data",
-    filters: input.filters,
-    availableSurveys: input.datasets.map((dataset) => ({
-      id: dataset.surveyId,
-      title: dataset.surveyTitle,
-      responses: currentAll.filter((record) => record.response.survey_id === dataset.surveyId).length,
-    })).sort((a, b) => b.responses - a.responses || a.title.localeCompare(b.title, "pt-BR")),
-    availableCauses: countCauses(currentAll),
+    filters,
+    availableSurveys,
+    availableCauses,
     current,
     previous,
     comparison: {

@@ -31,6 +31,16 @@ describe("dashboard KPI presentation", () => {
     expect(markup).toContain("Hoje"); expect(markup).toContain("Esta semana"); expect(markup).toContain("Personalizado"); expect(markup).toContain("Carregando…");
   });
 
+  it("applies a custom period received in the URL and carries it to deep analysis", () => {
+    const markup = renderToStaticMarkup(createElement(DashboardKpiPanel, {
+      initialQuery: "preset=custom&start=2026-12-01&end=2026-12-10",
+    }));
+
+    expect(markup).toContain('value="2026-12-01"');
+    expect(markup).toContain('value="2026-12-10"');
+    expect(markup).toContain("/dashboard/analise-profunda?preset=custom&amp;start=2026-12-01&amp;end=2026-12-10");
+  });
+
   it("uses local calendar boundaries for the selected period", () => {
     const snapshot = makeSnapshot();
     expect(snapshot.period.start).toBe("2026-09-19T03:00:00.000Z");

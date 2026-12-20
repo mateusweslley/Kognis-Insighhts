@@ -5,7 +5,11 @@ import { getCampaignStats } from "@/lib/campaigns";
 import { requireCurrentCompany } from "@/lib/company";
 import { getCompanySurveys } from "@/lib/surveys";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Record<string, string | string[] | undefined>;
+}) {
   const company = await requireCurrentCompany();
   const [
     { surveys, error: surveysError },
@@ -15,6 +19,12 @@ export default async function DashboardPage() {
     getCampaignStats(company.id),
   ]);
 
+  const periodParams = new URLSearchParams();
+  for (const key of ["preset", "start", "end"]) {
+    const value = searchParams?.[key];
+    if (typeof value === "string") periodParams.set(key, value);
+  }
+
   return (
     <AppShell>
       <PageContainer size="wide">
@@ -23,6 +33,7 @@ export default async function DashboardPage() {
           surveys={surveys}
           totalCampaigns={totalCampaigns}
           error={surveysError ?? campaignsError}
+          initialPeriodQuery={periodParams.toString()}
         />
       </PageContainer>
     </AppShell>

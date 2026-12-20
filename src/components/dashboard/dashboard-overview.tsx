@@ -11,12 +11,14 @@ type DashboardOverviewProps = {
   surveys: Survey[];
   totalCampaigns?: number;
   error?: string | null;
+  initialPeriodQuery?: string;
 };
 
 export function DashboardOverview({
   surveys,
   totalCampaigns: _totalCampaigns = 0,
   error,
+  initialPeriodQuery,
 }: DashboardOverviewProps) {
   const totalSurveys = surveys.length;
   const latestSurveys = surveys.slice(0, 3);
@@ -25,7 +27,7 @@ export function DashboardOverview({
     return (
       <div className="space-y-5">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-        <DashboardKpiPanel />
+        <DashboardKpiPanel initialQuery={initialPeriodQuery} />
         <EmptyState
           title="Dashboard aguardando respostas."
           description="Quando consumidores responderem suas pesquisas, os indicadores principais aparecerão aqui."
@@ -39,7 +41,7 @@ export function DashboardOverview({
   return (
     <div className="space-y-5">
       {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-      <DashboardKpiPanel />
+      <DashboardKpiPanel initialQuery={initialPeriodQuery} />
       <div className="flex justify-end"><Button asChild variant="ghost" size="sm"><Link href="/pesquisas">Ver pesquisas</Link></Button></div>
 
       <Card>

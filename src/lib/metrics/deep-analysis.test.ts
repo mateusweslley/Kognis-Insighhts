@@ -144,6 +144,24 @@ describe("deep analysis", () => {
     expect(csv).not.toContain("email");
   });
 
+  it("normalizes unavailable survey and cause filters instead of zeroing the cut", () => {
+    const result = analyze({ surveyId: "missing-survey", cause: "Causa inexistente" });
+
+    expect(result.filters).toMatchObject({ surveyId: null, cause: null });
+    expect(result.current.sampleSize).toBe(26);
+    expect(result.csvRows).toHaveLength(26);
+  });
+
+  it("keeps the CSV header and excludes contact data", () => {
+    const csv = deepAnalysisToCsv(analyze({ rating: "low" }));
+    const lines = csv.replace(/^\uFEFF/, "").trimEnd().split("\r\n");
+
+    expect(lines[0]).toBe('"data";"pesquisa";"nota";"causa";"voltaria";"comentario"');
+    expect(lines).toHaveLength(5);
+    expect(csv).not.toContain("contato");
+    expect(csv).not.toContain("@");
+  });
+
   it("parses shareable query filters safely", () => {
     const filters = parseDeepAnalysisFilters(new URLSearchParams("survey=s1&rating=low&cause=Tempo+de+espera&return=no&q=demora&sort=worst"));
     expect(filters).toEqual({

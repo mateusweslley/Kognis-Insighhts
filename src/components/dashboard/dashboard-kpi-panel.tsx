@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -20,7 +20,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import type { DashboardKpiSnapshot } from "@/lib/dashboard-kpi-snapshot";
-import { addDays, localDateKey, type DashboardPeriodPreset } from "@/lib/dashboard-period";
+import { localDateKey, type DashboardPeriodPreset } from "@/lib/dashboard-period";
+import {
+  buildDashboardPeriodQuery,
+  evolutionAxisLabels,
+  parseDashboardPeriodUrlState,
+  type DashboardPeriodUrlState,
+} from "@/lib/dashboard-url-state";
 import type { DashboardKpiComparison, DashboardKpiValue } from "@/lib/metrics/dashboard-kpis";
 import type { DashboardInsights } from "@/lib/metrics/dashboard-insights";
 
@@ -50,23 +56,62 @@ export function loadDashboardKpiSnapshot(query = "preset=30"): Promise<Dashboard
   return request;
 }
 
-export function DashboardKpiPanel() {
+export function DashboardKpiPanel({ initialQuery = "" }: { initialQuery?: string }) {
   const today = localDateKey(new Date());
-  const [preset, setPreset] = useState<DashboardPeriodPreset>("30");
-  const [customStart, setCustomStart] = useState(addDays(today, -29));
-  const [customEnd, setCustomEnd] = useState(today);
-  const [appliedQuery, setAppliedQuery] = useState("preset=30");
+  const [periodState, setPeriodState] = useState<DashboardPeriodUrlState>(
+    () => parseDashboardPeriodUrlState(initialQuery, today),
+  );
+  const [presetDraft, setPresetDraft] = useState<DashboardPeriodPreset>(periodState.preset);
+  const [customStart, setCustomStart] = useState(periodState.customStart);
+  const [customEnd, setCustomEnd] = useState(periodState.customEnd);
   const [periodError, setPeriodError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<DashboardKpiSnapshot | null>(null);
+  const [snapshotQuery, setSnapshotQuery] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<DashboardKpiLoadState>("loading");
   const [retryAttempt, setRetryAttempt] = useState(0);
+  const periodStateRef = useRef(periodState);
+  const appliedQuery = useMemo(() => buildDashboardPeriodQuery(periodState), [periodState]);
+  const isStale = snapshot !== null && snapshotQuery !== appliedQuery;
+
+  const commitPeriod = useCallback((next: DashboardPeriodUrlState, mode: "push" | "replace" = "push") => {
+    if (buildDashboardPeriodQuery(next) === buildDashboardPeriodQuery(periodStateRef.current)) return;
+    periodStateRef.current = next;
+    setPeriodState(next);
+    setPresetDraft(next.preset);
+    setCustomStart(next.customStart);
+    setCustomEnd(next.customEnd);
+    setPeriodError(null);
+    if (typeof window !== "undefined") {
+      const url = periodUrl(next);
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    }
+  }, []);
+
+  useEffect(() => {
+    const canonical = parseDashboardPeriodUrlState(window.location.search, today);
+    if (window.location.search && buildDashboardPeriodQuery(canonical) !== periodQueryFromSearch(window.location.search)) {
+      window.history.replaceState(null, "", periodUrl(canonical));
+    }
+    const onPopState = () => {
+      const next = parseDashboardPeriodUrlState(window.location.search, today);
+      periodStateRef.current = next;
+      setPeriodState(next);
+      setPresetDraft(next.preset);
+      setCustomStart(next.customStart);
+      setCustomEnd(next.customEnd);
+      setPeriodError(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [today]);
 
   useEffect(() => {
     let active = true;
     setLoadState("loading");
     void loadDashboardKpiSnapshot(appliedQuery).then(
-      (data) => { if (active) { setSnapshot(data); setLoadState("ready"); } },
-      () => { if (active) { setSnapshot(null); setLoadState("error"); } },
+      (data) => { if (active) { setSnapshot(data); setSnapshotQuery(appliedQuery); setLoadState("ready"); } },
+      () => { if (active) setLoadState("error"); },
     );
     return () => { active = false; };
   }, [retryAttempt, appliedQuery]);
@@ -84,26 +129,43 @@ export function DashboardKpiPanel() {
             Como está a casa?
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {kpis ? `${formatPeriod(kpis.current.start, kpis.current.end)} · sinais para decidir em 30 segundos` : "Carregando os sinais da experiência…"}
+            {kpis
+              ? `${isStale ? "Período anterior: " : ""}${formatPeriod(kpis.current.start, kpis.current.end)} · sinais para decidir em 30 segundos`
+              : loadState === "error"
+                ? "Indicadores indisponíveis no momento."
+                : "Carregando os sinais da experiência…"}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="w-44 space-y-1">
             <label htmlFor="dashboard-kpi-period" className="text-xs font-medium text-muted-foreground">Período</label>
-            <Select id="dashboard-kpi-period" value={preset} onChange={(event) => { const value = event.target.value as DashboardPeriodPreset; setPreset(value); setPeriodError(null); if (value !== "custom") setAppliedQuery(`preset=${value}`); }}>
+            <Select id="dashboard-kpi-period" value={presetDraft} onChange={(event) => {
+              const value = event.target.value as DashboardPeriodPreset;
+              setPresetDraft(value);
+              setPeriodError(null);
+              if (value !== "custom") {
+                commitPeriod({ preset: value, customStart, customEnd });
+              }
+            }}>
               {periodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </Select>
           </div>
-          {preset === "custom" ? <>
+          {presetDraft === "custom" ? <>
             <div className="space-y-1"><label htmlFor="dashboard-period-start" className="text-xs font-medium text-muted-foreground">De</label><Input id="dashboard-period-start" type="date" value={customStart} max={customEnd} onChange={(e)=>setCustomStart(e.target.value)} /></div>
             <div className="space-y-1"><label htmlFor="dashboard-period-end" className="text-xs font-medium text-muted-foreground">Até</label><Input id="dashboard-period-end" type="date" value={customEnd} min={customStart} max={today} onChange={(e)=>setCustomEnd(e.target.value)} /></div>
-            <Button type="button" variant="secondary" onClick={() => { if (!customStart || !customEnd || customStart > customEnd) { setPeriodError("Escolha um intervalo válido."); return; } setPeriodError(null); setAppliedQuery(`preset=custom&start=${customStart}&end=${customEnd}`); }}>Aplicar</Button>
+            <Button type="button" variant="secondary" onClick={() => {
+              if (!customStart || !customEnd || customStart > customEnd || customEnd > today) {
+                setPeriodError("Escolha um intervalo válido.");
+                return;
+              }
+              commitPeriod({ preset: "custom", customStart, customEnd });
+            }}>Aplicar</Button>
           </> : null}
           <Button asChild variant="secondary">
             <Link href={`/dashboard/analise-profunda?${appliedQuery}`}>Análise profunda <ArrowRight className="ml-1 h-4 w-4" /></Link>
           </Button>
           {hasError ? (
-            <Button type="button" variant="secondary" onClick={() => { setSnapshot(null); setLoadState("loading"); setRetryAttempt((value) => value + 1); }}>
+            <Button type="button" variant="secondary" onClick={() => setRetryAttempt((value) => value + 1)}>
               Tentar novamente
             </Button>
           ) : null}
@@ -117,13 +179,22 @@ export function DashboardKpiPanel() {
         </p>
       ) : null}
 
-      {loadState === "loading" ? <LoadingOverview /> : null}
+      {loadState === "loading" && !snapshot ? <LoadingOverview /> : null}
+      {loadState === "loading" && snapshot ? (
+        <p className="rounded-xl border border-border bg-surface-muted px-4 py-3 text-sm text-muted-foreground" aria-live="polite">
+          Atualizando indicadores…{isStale ? " Os números abaixo ainda são do período anterior." : ""}
+        </p>
+      ) : null}
       {loadState === "error" ? (
         <Card className="border-danger/20 bg-danger-soft"><CardContent className="p-5 text-sm text-danger" role="alert">
-          Não foi possível carregar os indicadores. Tente novamente.
+          {snapshot ? "Não foi possível atualizar os indicadores. Os números abaixo são do período anterior." : "Não foi possível carregar os indicadores. Tente novamente."}
         </CardContent></Card>
       ) : null}
-      {loadState === "ready" && kpis && insights ? <OverviewContent insights={insights} responses={kpis.current.responsesReceived} /> : null}
+      {kpis && insights ? (
+        <div aria-busy={loadState === "loading"} className={isStale ? "opacity-70 transition-opacity" : "transition-opacity"}>
+          <OverviewContent insights={insights} responses={kpis.current.responsesReceived} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -318,6 +389,7 @@ function EmptyText({ children }: { children: React.ReactNode }) {
 }
 
 function EvolutionChart({ insights }: { insights: DashboardInsights }) {
+  const axisLabels = evolutionAxisLabels(insights.evolution);
   const max = Math.max(1, ...insights.evolution.map((point) => point.responses));
   return (
     <div className="mt-4">
@@ -329,9 +401,9 @@ function EvolutionChart({ insights }: { insights: DashboardInsights }) {
         ))}
       </div>
       <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{insights.evolution[0]?.label}</span>
+        <span className="min-w-0 truncate">{axisLabels[0]}</span>
         <span className="hidden shrink-0 sm:inline">respostas válidas</span>
-        <span className="min-w-0 truncate text-right">{insights.evolution[insights.evolution.length - 1]?.label}</span>
+        {axisLabels[1] ? <span className="min-w-0 truncate text-right">{axisLabels[1]}</span> : <span aria-hidden="true" />}
       </div>
     </div>
   );
@@ -374,6 +446,29 @@ function getComparisonDisplay(comparison: DashboardKpiComparison, format: "count
   const absolute = format === "count" ? `${signedDelta} respostas` : format === "rating" ? `${signedDelta} ponto${Math.abs(delta) === 1 ? "" : "s"} na escala` : `${signedDelta} p.p.`;
   const relative = comparison.deltaPercent === null ? " · sem base percentual" : ` · ${comparison.deltaPercent > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(comparison.deltaPercent)}%`;
   return `${absolute} vs. período anterior${relative}`;
+}
+
+function periodUrl(state: DashboardPeriodUrlState): string {
+  const params = new URLSearchParams(window.location.search);
+  params.set("preset", state.preset);
+  if (state.preset === "custom") {
+    params.set("start", state.customStart);
+    params.set("end", state.customEnd);
+  } else {
+    params.delete("start");
+    params.delete("end");
+  }
+  return `${window.location.pathname}?${params.toString()}`;
+}
+
+function periodQueryFromSearch(search: string): string {
+  const params = new URLSearchParams(search);
+  const period = new URLSearchParams();
+  for (const key of ["preset", "start", "end"]) {
+    const value = params.get(key);
+    if (value) period.set(key, value);
+  }
+  return period.toString();
 }
 
 function formatPeriod(start: string, end: string): string {

@@ -8,6 +8,12 @@ fica em `/dashboard/analise-profunda` e responde por que o sinal aconteceu.
 - Período: Hoje, Esta semana, 7/30/90 dias ou intervalo personalizado.
 - Pesquisa, nota/faixa, causa, intenção de retorno e busca em comentários.
 - Filtros combináveis e refletidos na URL, para compartilhar e voltar sem perder contexto.
+  Cada mudança relevante cria uma entrada de histórico (a busca entra após uma
+  pausa na digitação); voltar/avançar restaura o recorte, e o retorno à Visão
+  geral preserva o período, inclusive o personalizado. Pesquisa/causa
+  inexistentes na URL são normalizadas para “Todas” sem contar como filtro
+  ativo. Durante uma atualização, o recorte anterior permanece visível e
+  identificado como anterior, sem piscar para zero.
 - Comentários ordenáveis por recentes ou piores notas, sem expor dados de contato.
 - Exportação CSV somente do recorte filtrado.
 

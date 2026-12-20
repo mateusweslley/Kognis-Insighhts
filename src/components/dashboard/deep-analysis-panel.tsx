@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Download,
@@ -17,7 +16,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { addDays, localDateKey, type DashboardPeriodPreset, type DashboardPeriodRange } from "@/lib/dashboard-period";
+import { localDateKey, type DashboardPeriodPreset, type DashboardPeriodRange } from "@/lib/dashboard-period";
+import {
+  buildDashboardPeriodQuery,
+  buildDeepAnalysisQuery,
+  countActiveDeepAnalysisFilters,
+  deepAnalysisSummaryText,
+  evolutionAxisLabels,
+  normalizeDeepAnalysisFilters,
+  parseDeepAnalysisUrlState,
+  type DeepAnalysisUrlState,
+} from "@/lib/dashboard-url-state";
 import type {
   DeepAnalysisCommentSort,
   DeepAnalysisFilters,
@@ -43,35 +52,86 @@ const periodOptions: Array<{ value: DashboardPeriodPreset; label: string }> = [
 ];
 
 export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
   const today = localDateKey(new Date());
-  const initial = useMemo(() => new URLSearchParams(initialQuery), [initialQuery]);
-  const [preset, setPreset] = useState<DashboardPeriodPreset>(isPreset(initial.get("preset")) ? initial.get("preset") as DashboardPeriodPreset : "30");
-  const [customStart, setCustomStart] = useState(initial.get("start") ?? addDays(today, -29));
-  const [customEnd, setCustomEnd] = useState(initial.get("end") ?? today);
-  const [filters, setFilters] = useState<DeepAnalysisFilters>(() => ({
-    surveyId: initial.get("survey"),
-    rating: isRating(initial.get("rating")) ? initial.get("rating") as DeepAnalysisRatingFilter : "all",
-    cause: initial.get("cause"),
-    returnAnswer: isReturn(initial.get("return")) ? initial.get("return") as DeepAnalysisReturnFilter : "all",
-    search: initial.get("q") ?? "",
-    commentSort: initial.get("sort") === "worst" ? "worst" : "recent",
-  }));
-  const [searchDraft, setSearchDraft] = useState(filters.search);
+  const [urlState, setUrlState] = useState<DeepAnalysisUrlState>(() => parseDeepAnalysisUrlState(initialQuery, today));
+  const [customStartDraft, setCustomStartDraft] = useState(urlState.customStart);
+  const [customEndDraft, setCustomEndDraft] = useState(urlState.customEnd);
+  const [searchDraft, setSearchDraft] = useState(urlState.filters.search);
   const [payload, setPayload] = useState<Payload | null>(null);
+  const [payloadQuery, setPayloadQuery] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [periodError, setPeriodError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const urlStateRef = useRef(urlState);
+  const searchDraftRef = useRef(searchDraft);
+  const acceptedQueryRef = useRef<string | null>(null);
 
-  const query = useMemo(() => buildQuery(preset, customStart, customEnd, filters), [preset, customStart, customEnd, filters]);
+  const { preset, filters } = urlState;
+  const query = useMemo(() => buildDeepAnalysisQuery(urlState), [urlState]);
+  const periodQuery = useMemo(() => buildDashboardPeriodQuery(urlState), [urlState]);
+  const exportQuery = useMemo(
+    () => buildDeepAnalysisQuery({
+      ...urlState,
+      filters: { ...urlState.filters, search: searchDraft.trim().slice(0, 120) },
+    }),
+    [searchDraft, urlState],
+  );
+  const isStale = payload !== null && payloadQuery !== query;
+
+  const commitState = useCallback((next: DeepAnalysisUrlState, mode: "push" | "replace" | "none" = "push") => {
+    const nextQuery = buildDeepAnalysisQuery(next);
+    if (nextQuery === buildDeepAnalysisQuery(urlStateRef.current)) return;
+    urlStateRef.current = next;
+    setUrlState(next);
+    setCustomStartDraft(next.customStart);
+    setCustomEndDraft(next.customEnd);
+    searchDraftRef.current = next.filters.search;
+    setSearchDraft(next.filters.search);
+    setPeriodError(null);
+    if (mode !== "none" && typeof window !== "undefined") {
+      const url = `${window.location.pathname}?${nextQuery}`;
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    }
+  }, []);
+
+  // Canonicaliza a URL inicial sem criar uma entrada extra e sincroniza o
+  // estado quando o navegador volta/avança entre recortes já visitados.
+  useEffect(() => {
+    const canonical = buildDeepAnalysisQuery(parseDeepAnalysisUrlState(window.location.search, today));
+    if (window.location.search.replace(/^\?/, "") !== canonical) {
+      window.history.replaceState(null, "", `${window.location.pathname}?${canonical}`);
+    }
+    const onPopState = () => {
+      const next = parseDeepAnalysisUrlState(window.location.search, today);
+      urlStateRef.current = next;
+      setUrlState(next);
+      setCustomStartDraft(next.customStart);
+      setCustomEndDraft(next.customEnd);
+      searchDraftRef.current = next.filters.search;
+      setSearchDraft(next.filters.search);
+      setPeriodError(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [today]);
+
+  // A busca só vira uma entrada de histórico depois de uma pausa na digitação
+  // (ou Enter), para voltar não percorrer cada tecla.
+  useEffect(() => {
+    const value = searchDraft.trim().slice(0, 120);
+    if (value === urlStateRef.current.filters.search) return;
+    const timer = window.setTimeout(() => {
+      const current = urlStateRef.current;
+      commitState({ ...current, filters: { ...current.filters, search: value } });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [commitState, searchDraft]);
 
   useEffect(() => {
-    router.replace(`${pathname}?${query}`, { scroll: false });
-  }, [pathname, query, router]);
-
-  useEffect(() => {
+    if (acceptedQueryRef.current === query) return;
     let active = true;
+    acceptedQueryRef.current = null;
     setState("loading");
     void fetch(`/api/dashboard/deep-analysis?${query}`, { cache: "no-store" })
       .then(async (response) => {
@@ -81,30 +141,81 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
         }
         return data;
       })
-      .then((data) => { if (active) { setPayload(data); setState("ready"); } })
-      .catch(() => { if (active) { setPayload(null); setState("error"); } });
+      .then((data) => {
+        if (!active) return;
+        const requested = parseDeepAnalysisUrlState(query, today);
+        const effective = data.analysis.status === "error"
+          ? requested
+          : { ...requested, filters: data.analysis.filters };
+        const effectiveQuery = buildDeepAnalysisQuery(effective);
+        acceptedQueryRef.current = effectiveQuery;
+        setPayload(data);
+        setPayloadQuery(effectiveQuery);
+        setState("ready");
+        // Survey/causa inválidos são removidos com replace: corrigir a URL
+        // não deve criar um passo extra no voltar.
+        if (effectiveQuery !== query) commitState(effective, "replace");
+      })
+      .catch(() => { if (active) setState("error"); });
     return () => { active = false; };
-  }, [query, retry]);
+  }, [commitState, query, retry, today]);
+
+  const withPendingSearch = useCallback((next: DeepAnalysisUrlState): DeepAnalysisUrlState => ({
+    ...next,
+    filters: { ...next.filters, search: searchDraftRef.current.trim().slice(0, 120) },
+  }), []);
 
   const update = useCallback((patch: Partial<DeepAnalysisFilters>) => {
-    setFilters((current) => ({ ...current, ...patch }));
-  }, []);
+    const current = urlStateRef.current;
+    commitState(withPendingSearch({ ...current, filters: { ...current.filters, ...patch } }));
+  }, [commitState, withPendingSearch]);
 
   const clearFilters = () => {
+    searchDraftRef.current = "";
     setSearchDraft("");
-    setFilters({ surveyId: null, rating: "all", cause: null, returnAnswer: "all", search: "", commentSort: "recent" });
+    const current = urlStateRef.current;
+    commitState({
+      ...current,
+      filters: { surveyId: null, rating: "all", cause: null, returnAnswer: "all", search: "", commentSort: "recent" },
+    });
+  };
+
+  const changeCustomStart = (value: string) => {
+    setCustomStartDraft(value);
+    if (!value || value > customEndDraft) {
+      setPeriodError("Escolha um intervalo válido.");
+      return;
+    }
+    commitState(withPendingSearch({ ...urlStateRef.current, preset: "custom", customStart: value, customEnd: customEndDraft }));
+  };
+
+  const changeCustomEnd = (value: string) => {
+    setCustomEndDraft(value);
+    if (!value || customStartDraft > value || value > today) {
+      setPeriodError("Escolha um intervalo válido.");
+      return;
+    }
+    commitState(withPendingSearch({ ...urlStateRef.current, preset: "custom", customStart: customStartDraft, customEnd: value }));
   };
 
   const analysis = payload?.analysis ?? null;
-  const activeFilterCount = [filters.surveyId, filters.rating !== "all", filters.cause, filters.returnAnswer !== "all", filters.search]
-    .filter(Boolean).length;
+  const effectiveFilters = analysis
+    ? normalizeDeepAnalysisFilters(filters, analysis.availableSurveys, analysis.availableCauses)
+    : filters;
+  const activeFilterCount = countActiveDeepAnalysisFilters(effectiveFilters);
+  const summaryText = deepAnalysisSummaryText({
+    state: analysis?.status === "error" ? "error" : state,
+    sampleSize: analysis && analysis.status !== "error" ? analysis.current.sampleSize : null,
+    confidenceLabel: analysis && analysis.status !== "error" ? analysis.current.confidence.label : null,
+    isStale,
+  });
 
   return (
     <section className="space-y-5" aria-labelledby="deep-analysis-heading">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <Button asChild variant="ghost" size="sm" className="-ml-3">
-            <Link href="/dashboard"><ArrowLeft className="mr-1 h-4 w-4" /> Voltar à Visão geral</Link>
+            <Link href={`/dashboard?${periodQuery}`}><ArrowLeft className="mr-1 h-4 w-4" /> Voltar à Visão geral</Link>
           </Button>
           <p className="mt-2 text-xs font-bold uppercase tracking-[0.14em] text-brand">Análise profunda</p>
           <h1 id="deep-analysis-heading" className="mt-1 text-3xl font-bold tracking-tight text-text-primary">
@@ -112,11 +223,11 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
             Recorte as respostas por pesquisa, nota, causa e intenção de retorno. Toda leitura mostra amostra e confiança.
-            {payload ? ` ${formatPeriod(payload.period.start, payload.period.end)}.` : ""}
+            {payload ? ` ${isStale ? "Recorte anterior: " : ""}${formatPeriod(payload.period.start, payload.period.end)}.` : ""}
           </p>
         </div>
         <Button asChild variant="secondary">
-          <a href={`/api/dashboard/deep-analysis?${query}&format=csv`}>
+          <a href={`/api/dashboard/deep-analysis?${exportQuery}&format=csv`}>
             <Download className="mr-2 h-4 w-4" /> Exportar recorte CSV
           </a>
         </Button>
@@ -128,8 +239,12 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
             <Field label="Período" htmlFor="deep-period">
               <Select id="deep-period" value={preset} onChange={(event) => {
                 const value = event.target.value as DashboardPeriodPreset;
-                setPreset(value);
-                setPeriodError(null);
+                commitState(withPendingSearch({
+                  ...urlStateRef.current,
+                  preset: value,
+                  customStart: customStartDraft,
+                  customEnd: customEndDraft,
+                }));
               }}>
                 {periodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </Select>
@@ -137,19 +252,15 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
             {preset === "custom" ? (
               <>
                 <Field label="De" htmlFor="deep-start">
-                  <Input id="deep-start" type="date" value={customStart} max={customEnd} onChange={(event) => setCustomStart(event.target.value)} />
+                  <Input id="deep-start" type="date" value={customStartDraft} max={customEndDraft} onChange={(event) => changeCustomStart(event.target.value)} />
                 </Field>
                 <Field label="Até" htmlFor="deep-end">
-                  <Input id="deep-end" type="date" value={customEnd} min={customStart} max={today} onChange={(event) => {
-                    if (customStart > event.target.value) setPeriodError("Escolha um intervalo válido.");
-                    else setPeriodError(null);
-                    setCustomEnd(event.target.value);
-                  }} />
+<Input id="deep-end" type="date" value={customEndDraft} min={customStartDraft} max={today} onChange={(event) => changeCustomEnd(event.target.value)} />
                 </Field>
               </>
             ) : null}
             <Field label="Pesquisa" htmlFor="deep-survey">
-              <Select id="deep-survey" value={filters.surveyId ?? ""} onChange={(event) => update({ surveyId: event.target.value || null })}>
+              <Select id="deep-survey" value={effectiveFilters.surveyId ?? ""} onChange={(event) => update({ surveyId: event.target.value || null })}>
                 <option value="">Todas as pesquisas</option>
                 {analysis?.availableSurveys.map((survey) => (
                   <option key={survey.id} value={survey.id}>{survey.title} ({survey.responses})</option>
@@ -166,7 +277,7 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
               </Select>
             </Field>
             <Field label="Causa" htmlFor="deep-cause">
-              <Select id="deep-cause" value={filters.cause ?? ""} onChange={(event) => update({ cause: event.target.value || null })}>
+              <Select id="deep-cause" value={effectiveFilters.cause ?? ""} onChange={(event) => update({ cause: event.target.value || null })}>
                 <option value="">Todas as causas</option>
                 {analysis?.availableCauses.map((cause) => (
                   <option key={cause.label} value={cause.label}>{cause.label} ({cause.count})</option>
@@ -189,16 +300,18 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
                   className="pl-9"
                   value={searchDraft}
                   placeholder="Ex.: demora"
-                  onChange={(event) => setSearchDraft(event.target.value)}
+                  onChange={(event) => {
+                    searchDraftRef.current = event.target.value;
+                    setSearchDraft(event.target.value);
+                  }}
                   onKeyDown={(event) => { if (event.key === "Enter") update({ search: searchDraft.trim() }); }}
-                  onBlur={() => update({ search: searchDraft.trim() })}
                 />
               </div>
             </Field>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              {analysis ? `${analysis.current.sampleSize} respostas válidas neste recorte · confiança ${analysis.current.confidence.label.toLowerCase()}` : "Carregando recorte…"}
+              {summaryText}
               {activeFilterCount ? ` · ${activeFilterCount} filtro${activeFilterCount > 1 ? "s" : ""} ativo${activeFilterCount > 1 ? "s" : ""}` : ""}
             </p>
             {activeFilterCount ? (
@@ -217,21 +330,28 @@ export function DeepAnalysisPanel({ initialQuery }: { initialQuery: string }) {
         </p>
       ) : null}
 
-      {state === "loading" ? <LoadingState /> : null}
+      {state === "loading" && !payload ? <LoadingState /> : null}
+      {state === "loading" && payload && isStale ? (
+        <p className="rounded-xl border border-border bg-surface-muted px-4 py-3 text-sm text-muted-foreground" aria-live="polite">
+          Atualizando recorte… Os números abaixo ainda são do recorte anterior.
+        </p>
+      ) : null}
       {state === "error" ? (
         <Card className="border-danger/20 bg-danger-soft">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-danger" role="alert">
-            <span>Não foi possível carregar a análise profunda.</span>
-            <Button type="button" variant="secondary" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</Button>
+            <span>{payload ? "Não foi possível atualizar a análise profunda. Os números abaixo são do recorte anterior." : "Não foi possível carregar a análise profunda."}</span>
+            <Button type="button" variant="secondary" onClick={() => { acceptedQueryRef.current = null; setRetry((value) => value + 1); }}>Tentar novamente</Button>
           </CardContent>
         </Card>
       ) : null}
-      {state === "ready" && analysis ? (
-        <AnalysisContent
-          analysis={analysis}
-          commentSort={filters.commentSort}
-          onCommentSort={(commentSort) => update({ commentSort })}
-        />
+      {analysis ? (
+        <div aria-busy={state === "loading"} className={isStale ? "opacity-70 transition-opacity" : "transition-opacity"}>
+          <AnalysisContent
+            analysis={analysis}
+            commentSort={filters.commentSort}
+            onCommentSort={(commentSort) => update({ commentSort })}
+          />
+        </div>
       ) : null}
     </section>
   );
@@ -450,6 +570,7 @@ function LoadingState() {
   return <div className="grid gap-4 lg:grid-cols-3" aria-live="polite"><Card className="lg:col-span-2"><CardContent className="min-h-52 p-6"><p className="text-sm text-muted-foreground">Carregando análise…</p><div className="mt-6 h-10 w-52 animate-pulse rounded-xl bg-surface-muted" /><div className="mt-4 h-4 w-80 max-w-full animate-pulse rounded bg-surface-muted" /></CardContent></Card><Card><CardContent className="min-h-52 p-6"><div className="h-4 w-32 animate-pulse rounded bg-surface-muted" /><div className="mt-5 h-24 animate-pulse rounded-xl bg-surface-muted" /></CardContent></Card></div>;
 }
 function Evolution({ analysis }: { analysis: DeepAnalysisResult }) {
+  const axisLabels = evolutionAxisLabels(analysis.evolution);
   const max = Math.max(1, ...analysis.evolution.map((point) => point.responses));
   return (
     <div className="mt-4">
@@ -461,28 +582,14 @@ function Evolution({ analysis }: { analysis: DeepAnalysisResult }) {
         ))}
       </div>
       <div className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
-        <span className="truncate">{analysis.evolution[0]?.label}</span>
+        <span className="truncate">{axisLabels[0]}</span>
         <span className="hidden shrink-0 sm:inline">respostas do recorte</span>
-        <span className="truncate text-right">{analysis.evolution[analysis.evolution.length - 1]?.label}</span>
+        {axisLabels[1] ? <span className="truncate text-right">{axisLabels[1]}</span> : <span aria-hidden="true" />}
       </div>
     </div>
   );
 }
 
-function buildQuery(preset: DashboardPeriodPreset, start: string, end: string, filters: DeepAnalysisFilters) {
-  const params = new URLSearchParams({ preset });
-  if (preset === "custom") { params.set("start", start); params.set("end", end); }
-  if (filters.surveyId) params.set("survey", filters.surveyId);
-  if (filters.rating !== "all") params.set("rating", filters.rating);
-  if (filters.cause) params.set("cause", filters.cause);
-  if (filters.returnAnswer !== "all") params.set("return", filters.returnAnswer);
-  if (filters.search) params.set("q", filters.search);
-  if (filters.commentSort !== "recent") params.set("sort", filters.commentSort);
-  return params.toString();
-}
-function isPreset(value: string | null) { return ["today", "this_week", "7", "30", "90", "custom"].includes(value ?? ""); }
-function isRating(value: string | null) { return ["all", "positive", "neutral", "low", "5", "4", "3", "2", "1"].includes(value ?? ""); }
-function isReturn(value: string | null) { return ["all", "yes", "maybe", "no"].includes(value ?? ""); }
 function returnLabel(value: "yes" | "maybe" | "no") { return value === "yes" ? "Sim" : value === "maybe" ? "Talvez" : "Não"; }
 function formatPeriod(start: string, end: string) {
   const formatter = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "America/Fortaleza" });
