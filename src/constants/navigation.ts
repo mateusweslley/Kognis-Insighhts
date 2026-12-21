@@ -4,6 +4,7 @@ import {
   MessageSquareText,
   QrCode,
   Settings,
+  TriangleAlert,
   Users,
 } from "lucide-react";
 
@@ -22,6 +23,11 @@ export const panelNavigation = [
     title: "Respostas",
     href: "/respostas",
     icon: MessageSquareText,
+  },
+  {
+    title: "Alertas",
+    href: "/alertas",
+    icon: TriangleAlert,
   },
   {
     title: "Campanhas",

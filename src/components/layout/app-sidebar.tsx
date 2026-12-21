@@ -22,7 +22,7 @@ type AppSidebarProps = {
 export function AppSidebar({ companyName, className, onNavigate, showPilotos = false }: AppSidebarProps) {
   const pathname = usePathname();
   const primaryItems = panelNavigation.filter((item) =>
-    ["/dashboard", "/pesquisas", "/respostas"].includes(item.href),
+    ["/dashboard", "/pesquisas", "/respostas", "/alertas"].includes(item.href),
   );
   const secondaryItems = panelNavigation.filter((item) =>
     ["/campanhas", "/clientes", "/configuracoes"].includes(item.href),
