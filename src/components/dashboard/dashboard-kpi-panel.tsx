@@ -282,7 +282,7 @@ function OverviewContent({ insights, responses }: { insights: DashboardInsights;
                       <span className="text-muted-foreground">{formatPercent(cause.sharePercent)} · {formatNumber(cause.averageRating)}/5</span>
                     </div>
                     <Bar value={cause.sharePercent} tone={cause.lowRatingCount > 0 && cause === insights.riskCause ? "bg-danger" : "bg-brand"} />
-                    <p className="mt-1 text-xs text-muted-foreground">{cause.count} menções{cause.lowRatingCount ? ` · ${cause.lowRatingCount} em notas baixas` : ""}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{cause.count} menções{cause.lowRatingCount ? <> · <Link className="font-semibold text-danger underline" href="/alertas">{cause.lowRatingCount} em notas baixas — abrir alertas</Link></> : ""}</p>
                   </div>
                 ))}
               </div>

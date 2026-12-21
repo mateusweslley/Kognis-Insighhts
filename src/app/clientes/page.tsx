@@ -6,7 +6,7 @@ import { requireCurrentCompany } from "@/lib/company";
 import { getCustomerProfiles } from "@/lib/customer-profiles.server";
 import { getCompanySurveys } from "@/lib/surveys";
 
-export default async function ClientesPage() {
+export default async function ClientesPage({ searchParams }: { searchParams: { perfil?: string } }) {
   const company = await requireCurrentCompany();
   const [result, surveysResult] = await Promise.all([
     getCustomerProfiles(company.id),
@@ -25,6 +25,7 @@ export default async function ClientesPage() {
           responses30d={result.responses30d}
           surveyUrl={surveyUrl}
           initialError={result.error}
+          highlightedProfileId={searchParams.perfil ?? null}
         />
       </PageContainer>
     </AppShell>
