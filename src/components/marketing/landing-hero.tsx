@@ -31,7 +31,7 @@ const INSTAGRAM_URL = "https://www.instagram.com/kognisinsights/";
 
 const navLinks = [
   { href: "#como-funciona", label: "Como funciona" },
-  { href: "#o-que-voce-enxerga", label: "O que você enxerga" },
+  { href: "#o-que-voce-enxerga", label: "Resultados" },
   { href: "#para-quem-e", label: "Para quem é" },
   { href: "#piloto-gratuito", label: "Piloto gratuito" },
   { href: "#faq", label: "FAQ" },
@@ -55,23 +55,23 @@ const pains = [
 const steps = [
   {
     icon: QrCode,
-    title: "QR na mesa ou link",
-    text: "O cliente abre no celular, sem baixar aplicativo e sem cadastro.",
+    title: "Escute seus clientes",
+    text: "QR Code na mesa ou link: o cliente abre no celular, sem baixar aplicativo e sem cadastro.",
   },
   {
     icon: Timer,
-    title: "Resposta em 1 minuto",
-    text: "Nota, motivo, intenção de retorno e comentário — direto da mesa.",
+    title: "Entenda os resultados",
+    text: "Resposta em cerca de 1 minuto: nota, motivo, intenção de retorno e comentário — direto da mesa.",
   },
   {
     icon: TicketPercent,
-    title: "Cupom de retorno",
-    text: "Um motivo concreto para voltar, com limite de emissão configurável pela casa.",
+    title: "Incentive o retorno",
+    text: "Cupom de retorno: um motivo concreto para voltar, com limite de emissão configurável pela casa.",
   },
   {
     icon: BarChart3,
-    title: "Painel do dono",
-    text: "Saúde da casa, causa principal, comentários e cupons num lugar só.",
+    title: "Identifique oportunidades",
+    text: "Painel do dono com saúde da casa, causa principal, comentários, alertas de nota baixa e cupons num lugar só.",
   },
 ];
 
@@ -166,7 +166,7 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
               </Button>
             ) : (
               <Button onClick={openForm} className="min-h-11 whitespace-nowrap px-3 sm:px-4">
-                Testar grátis
+                Quero participar do piloto
               </Button>
             )}
             <button
@@ -213,7 +213,7 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             {primaryCta("min-h-12", "lg")}
             <Button asChild size="lg" variant="secondary" className="min-h-12">
-              <Link href={DEMO_URL}>Ver funcionando</Link>
+              <a href="#como-funciona">Ver como funciona</a>
             </Button>
           </div>
           {isAuthenticated ? (
@@ -283,7 +283,7 @@ export function LandingHero({ isAuthenticated = false }: LandingHeroProps) {
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2">
           <div className="min-w-0">
             <h2 className="text-3xl font-semibold leading-tight text-text-primary">
-              O que você enxerga
+              Entenda os resultados
             </h2>
             <p className="mt-4 leading-7 text-text-secondary">
               Uma visão geral para decidir em 30 segundos — e análise profunda quando

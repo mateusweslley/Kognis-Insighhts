@@ -2,7 +2,7 @@
  * Experiência da landing conforme a sessão.
  *
  * A sessão é resolvida no servidor (src/app/page.tsx) e chega pronta ao
- * hero — sem flash de "Entrar/Testar grátis" para quem já tem conta.
+ * hero — sem flash de "Entrar/Quero participar do piloto" para quem já tem conta.
  *
  * - Deslogado: Entrar no topo, CTA principal abre o formulário do piloto.
  * - Logado: topo e hero levam ao painel; nenhum CTA empurra o formulário
@@ -27,7 +27,7 @@ export function resolveLandingCtas(isAuthenticated: boolean): LandingCtas {
   }
   return {
     headerSecondary: { label: "Entrar", href: "/login" },
-    primary: { label: "Testar grátis", action: "open-pilot-form" },
+    primary: { label: "Quero participar do piloto", action: "open-pilot-form" },
     alreadyHasAccount: { label: "Já tenho conta", href: "/login" },
   };
 }

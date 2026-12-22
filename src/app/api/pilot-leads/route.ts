@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 /**
- * Recebe o formulário "Testar grátis" da landing e envia o lead para a
+ * Recebe o formulário "Quero participar do piloto" da landing e envia o lead para a
  * fila do piloto (public.pilot_leads via RPC submit_pilot_lead, migration
  * 019). Sucesso só é retornado quando o lead é gravado de verdade; se a
  * RPC ainda não estiver aplicada/indisponível, retorna erro honesto com a
