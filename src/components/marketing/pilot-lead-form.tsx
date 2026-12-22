@@ -116,7 +116,7 @@ export function PilotLeadForm({ open, onClose }: { open: boolean; onClose: () =>
       className="fixed inset-0 z-50 overflow-y-auto bg-text-primary/50 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Testar a Kognis grátis"
+      aria-label="Quero participar do piloto da Kognis"
       onClick={onClose}
     >
       <div className="flex min-h-full items-start justify-center sm:items-center">
@@ -127,11 +127,12 @@ export function PilotLeadForm({ open, onClose }: { open: boolean; onClose: () =>
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h2 className="text-xl font-semibold text-text-primary">
-                Testar a Kognis grátis
+                Quero participar do piloto
               </h2>
               <p className="mt-1 text-sm leading-6 text-text-muted">
-                Preenche rapidinho: seu restaurante entra para o piloto gratuito e a
-                gente chama no WhatsApp para combinar a implantação.
+                Preenche rapidinho: a nossa equipe entra em contato pelo WhatsApp
+                informado para apresentar a Kognis e configurar o piloto no seu
+                restaurante.
               </p>
             </div>
             <button
