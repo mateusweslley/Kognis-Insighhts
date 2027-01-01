@@ -36,7 +36,9 @@ export function validateCustomerProfileInput(input: {
 }): { error: string | null; whatsapp: string | null; email: string | null } {
   const whatsapp = input.whatsapp.trim() ? normalizeWhatsapp(input.whatsapp) : null;
   const email = input.email.trim() ? normalizeEmail(input.email) : null;
-  if (input.name.trim().length < 2) return { error: "Informe seu nome.", whatsapp, email };
+  const trimmedName = input.name.trim();
+  if (trimmedName.length === 1) return { error: "Informe seu nome completo ou deixe em branco.", whatsapp, email };
+  if (trimmedName.length > 120) return { error: "O nome informado é muito longo.", whatsapp, email };
   if (!input.whatsapp.trim() && !input.email.trim())
     return { error: "Informe WhatsApp ou e-mail.", whatsapp, email };
   if (input.whatsapp.trim() && !whatsapp)
@@ -70,7 +72,7 @@ export function buildCustomerProfileList(input: {
 }): CustomerProfileListItem[] {
   const couponResponses = new Set(
     input.claims
-      .filter((claim) => claim.status !== "voided" && claim.response_id)
+      .filter((claim) => (claim.status === "issued" || claim.status === "redeemed") && claim.response_id)
       .map((claim) => claim.response_id as string),
   );
   return input.profiles
@@ -95,7 +97,7 @@ export function filterCustomerProfiles(
   if (!normalized) return profiles;
   const digits = normalized.replace(/\D/g, "");
   return profiles.filter((profile) =>
-    [profile.name, profile.email_normalized ?? "", profile.source]
+    [profile.name ?? "Sem nome", profile.email_normalized ?? "", profile.source]
       .some((value) => value.toLowerCase().includes(normalized)) ||
     (digits.length > 2 && (profile.whatsapp_normalized ?? "").includes(digits)),
   );
@@ -110,7 +112,8 @@ export function manualInviteLinks(profile: CustomerProfileListItem, surveyUrl: s
   if (!surveyUrl || profile.opt_out_at || !profile.consents.surveys) {
     return { whatsapp: null, email: null };
   }
-  const message = `Olá, ${profile.name}! Você autorizou receber pesquisas nossas. Pode responder em menos de 1 minuto? ${surveyUrl}`;
+  const greetingName = profile.name?.trim() ? `, ${profile.name.trim()}` : "";
+  const message = `Olá${greetingName}! Você autorizou receber pesquisas nossas. Pode responder em menos de 1 minuto? ${surveyUrl}`;
   return {
     whatsapp: profile.whatsapp_normalized
       ? `https://wa.me/${profile.whatsapp_normalized}?text=${encodeURIComponent(message)}`

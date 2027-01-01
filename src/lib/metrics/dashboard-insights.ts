@@ -356,7 +356,9 @@ function calculateCoupons(input: {
   const campaigns = input.couponCampaigns ?? [];
   const campaignIds = new Set(campaigns.map((campaign) => campaign.id));
   const claims = (input.couponClaims ?? []).filter(
-    (claim) => campaignIds.has(claim.campaignId) && claim.status !== "voided",
+    (claim) =>
+      campaignIds.has(claim.campaignId) &&
+      (claim.status === "issued" || claim.status === "redeemed"),
   );
   const issuedInPeriod = claims.filter((claim) => inPeriod(claim.issuedAt, input.startMs, input.endMs)).length;
   const redeemedInPeriod = claims.filter(

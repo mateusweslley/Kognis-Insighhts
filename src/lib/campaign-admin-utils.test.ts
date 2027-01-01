@@ -56,6 +56,8 @@ function makeBaseAdminInput(overrides: Partial<CampaignAdminFormInput> = {}): Ca
     endsAt: "2026-10-31T23:59:59.999Z",
     maxClaimsTotal: 100,
     identityRequirement: "email",
+    contactCaptureMode: "email",
+    couponRequiresContact: true,
     claimValidityDays: 15,
     completionMessage: "Obrigado! Apresente seu código no caixa.",
     reward: {
@@ -88,6 +90,8 @@ function makeExistingCampaign(overrides: Partial<CampaignWithSurvey> = {}): Camp
     ends_at: null,
     max_claims_total: null,
     identity_requirement: "none",
+    contact_capture_mode: "phone",
+    coupon_requires_contact: false,
     claim_validity_days: null,
     completion_message: null,
     created_at: "2026-09-01T00:00:00.000Z",
@@ -438,7 +442,7 @@ describe("Sprint 3 — Administração de Campanhas e Recompensas (campaign-admi
     });
 
     expect(sanitized).toHaveLength(2);
-    expect(sanitized[0].identity_label).toBe("E-mail verificado");
+    expect(sanitized[0].identity_label).toBe("Identificado por e-mail");
     expect(sanitized[0].survey_title).toBe("Pesquisa de Satisfação Loja Centro");
     expect(sanitized[0]).not.toHaveProperty("identity_hash");
     expect(sanitized[0]).not.toHaveProperty("device_hash");
@@ -452,7 +456,7 @@ describe("Sprint 3 — Administração de Campanhas e Recompensas (campaign-admi
     const phoneSanitized = sanitizeClaimForAdminView(rawClaims[0], {
       identityRequirement: "phone",
     });
-    expect(phoneSanitized.identity_label).toBe("Telefone verificado");
+    expect(phoneSanitized.identity_label).toBe("Identificado por telefone");
   });
 
   it("gera payload de Preview Administrativo com KOGNIS-EXEMPLO para unique, fixed_code para fixed e mensagem padrão de fallback", () => {
@@ -513,5 +517,61 @@ describe("Sprint 3 — Administração de Campanhas e Recompensas (campaign-admi
     );
     expect(reducedBelowIssued.valid).toBe(false);
     expect(reducedBelowIssued.error).toContain("já emitidos");
+  });
+});
+
+describe("contato pelo cupom no admin", () => {
+  it("aplica padrões telefone/liberar e rejeita combinação contraditória", () => {
+    const defaults = validateCampaignAdminInput(makeBaseAdminInput({
+      identityRequirement: "none",
+      contactCaptureMode: undefined,
+      couponRequiresContact: undefined,
+    }));
+    expect(defaults.valid).toBe(true);
+    if (defaults.valid) {
+      expect(defaults.data.contact_capture_mode).toBe("phone");
+      expect(defaults.data.coupon_requires_contact).toBe(false);
+    }
+    const invalid = validateCampaignAdminInput(makeBaseAdminInput({
+      identityRequirement: "email",
+      contactCaptureMode: "phone",
+      couponRequiresContact: true,
+    }));
+    expect(invalid.valid).toBe(false);
+    expect(invalid.error).toContain("precisa pedir e-mail");
+  });
+
+  it("sanitiza reserva pendente sem código, token ou hash", () => {
+    const sanitized = sanitizeClaimForAdminView({
+      id: "claim-pending",
+      company_id: "comp-a",
+      campaign_id: "camp-1",
+      reward_id: "rew-1",
+      survey_id: "surv-a1",
+      response_id: "resp-pending",
+      code: null,
+      claim_token: null,
+      claim_token_hash: "a".repeat(64),
+      contact_capture_mode: "phone",
+      coupon_requires_contact: false,
+      identity_requirement: "none",
+      reserved_at: "2026-09-28T12:00:00.000Z",
+      pending_expires_at: "2026-09-28T12:30:00.000Z",
+      status: "pending_contact",
+      issued_at: "2026-09-28T12:00:00.000Z",
+      expires_at: null,
+      redeemed_at: null,
+      redeemed_by: null,
+      identity_hash: null,
+      device_hash: "secret-device",
+      reward_snapshot: { title: "10% OFF" },
+      submission_key: "secret-submission",
+      created_at: "2026-09-28T12:00:00.000Z",
+    });
+    expect(sanitized.status).toBe("pending_contact");
+    expect(sanitized.code).toBeNull();
+    expect(JSON.stringify(sanitized)).not.toContain("a".repeat(64));
+    expect(JSON.stringify(sanitized)).not.toContain("secret-device");
+    expect(JSON.stringify(sanitized)).not.toContain("secret-submission");
   });
 });

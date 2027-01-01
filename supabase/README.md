@@ -24,6 +24,15 @@ Execute os scripts numerados uma única vez, na ordem indicada:
 | 014 | `014_primary_survey_question.sql` | Adiciona a configuração opcional da pergunta principal em `surveys`; usa FK composta para vincular pergunta e pesquisa e triggers para exigir tipo `rating`, impedir reclassificação e limpar a configuração ao excluir a pergunta. Depende de `surveys`, `survey_questions` e do tipo `rating` disponibilizado na etapa 008. |
 | 015 | `015_sec02_responses_least_privilege.sql` | Restringe os privilégios diretos em `responses`, mantém `SELECT` para `authenticated`, remove a policy de INSERT público e preserva a submissão pelo RPC. Depende de `responses`, da policy criada em 004 e da RPC criada/validada em 011–012. Foi informada como aplicada e validada no DEV; não a reaplique nesse ambiente. |
 | 016 | `016_submission_rate_limit.sql` | Adiciona anti-flooding na RPC pública preservando a implementação validada como função interna sem EXECUTE para clientes. Depende de 011–015 e da confirmação de que a RPC vigente é a implementação validada. **Não aplicar automaticamente no merge/deploy**; exige revisão/aprovação separada de banco, janela controlada e validação pós-aplicação. |
+| 017 | `017_coupon_limit_completion.sql` | Enriquece resultado sem recompensa com `reward_status='out_of_stock'` e protege redução do limite de cupons. Depende de 016. **Não aplicar automaticamente no merge/deploy**. |
+| 018 | `018_customer_profiles.sql` | Cria perfis de clientes consentidos, consentimentos auditáveis e RPC `register_customer_profile`. **Não aplicar automaticamente no merge/deploy**. |
+| 019 | `019_pilot_leads.sql` | Cria a fila de leads do piloto da landing. **Não aplicar automaticamente no merge/deploy**. |
+| 020 | `020_pilot_lead_account_link.sql` | Vincula lead do piloto à conta criada. Depende de 019. **Não aplicar automaticamente no merge/deploy**. |
+| 021 | `021_pilot_lead_admin_notes.sql` | Adiciona observação/auditoria mínima na fila do piloto. Depende de 019–020. **Não aplicar automaticamente no merge/deploy**. |
+| 022 | `022_customer_profiles_least_privilege.sql` | Restringe privilégios diretos nas tabelas de perfis da 018. **Não aplicar automaticamente no merge/deploy**. |
+| 023 | `023_response_alerts.sql` | Persiste status de tratamento de alertas de nota baixa. **Não aplicar automaticamente no merge/deploy**. |
+| 024 | `024_coupon_contact_popup.sql` | Pop-up de contato pelo cupom: configuração por campanha, reserva `pending_contact` sem código, token hasheado, finalização idempotente, nome de perfil opcional e consentimento de ofertas separado. Depende de 009, 011, 012, 016, 017, 018 e 022. **Não aplicar automaticamente no merge/deploy**; exige backup/PITR, pré-checks e aprovação separada. |
+
 
 ## Testes SQL
 
@@ -32,6 +41,10 @@ Execute os scripts numerados uma única vez, na ordem indicada:
 `tests/2026_primary_survey_question.test.sql` verifica a configuração explícita, o pertencimento à mesma pesquisa, o tipo permitido, remoção e exclusão da pergunta. Execute apenas em banco de teste descartável após aplicar 001–014; o teste não faz parte das etapas de instalação.
 
 `tests/2026_submission_rate_limit.test.sql` verifica limites por dispositivo/pesquisa, retry idempotente e ausência de acesso direto dos clientes à tabela de tentativas e à função interna. Execute apenas em banco de teste descartável após aplicar 001–016; o teste não faz parte das etapas de instalação.
+
+`tests/2026_customer_profiles.test.sql` verifica registro/deduplicação de perfis e consentimentos da 018. Execute apenas em banco de teste descartável após aplicar 001–018.
+
+`tests/2026_coupon_contact_popup.test.sql` verifica a 024: padrões, combinação identidade/contato, reserva pendente sem código, skip opcional/exigido, nome nulo, ofertas/opt-out, duplicidade, conflito de contatos, estoque/expiração, idempotência e grants. Execute apenas em banco de teste descartável após aplicar 001–024; o teste não faz parte das etapas de instalação.
 
 ## Pré-requisitos e lacunas
 

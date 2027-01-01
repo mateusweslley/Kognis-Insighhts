@@ -1,23 +1,37 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
+import {
+  clearPendingCoupon,
+  CouponContactPopup,
+  loadPendingCoupon,
+  savePendingCoupon,
+} from "@/components/responses/coupon-contact-popup";
 import { SubmissionCompletionCard } from "@/components/responses/submission-completion-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getOrCreateAnonymousDeviceHash } from "@/lib/anonymous-device-hash";
+import { publicRewardRuleText } from "@/lib/campaign-utils";
 import { submitPublicSurveyResponse } from "@/lib/submission-gateway";
 import type { ResponseAnswers } from "@/types/response";
-import type { IssuedRewardPayload } from "@/types/submission";
+import type { PublicRewardConfig } from "@/types/campaign";
+import type {
+  CouponFinalizationResult,
+  IssuedRewardPayload,
+  PendingCouponClaim,
+  SubmissionEligibilityStatus,
+} from "@/types/submission";
 
 type PublicResponseFormProps = {
   surveyId: string;
   isPreview?: boolean;
+  rewardConfig?: PublicRewardConfig | null;
 };
 
-export function PublicResponseForm({ surveyId, isPreview = false }: PublicResponseFormProps) {
+export function PublicResponseForm({ surveyId, isPreview = false, rewardConfig = null }: PublicResponseFormProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rating, setRating] = useState("");
@@ -28,7 +42,23 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
   const [issuedReward, setIssuedReward] = useState<IssuedRewardPayload | null>(null);
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
   const [responseId, setResponseId] = useState<string | null>(null);
+  const [pendingClaim, setPendingClaim] = useState<PendingCouponClaim | null>(null);
+  const [rewardStatus, setRewardStatus] = useState<SubmissionEligibilityStatus | null>(null);
+  const [contactFlowDone, setContactFlowDone] = useState(false);
+  const [dismissedRequired, setDismissedRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isPreview) return;
+    const stored = loadPendingCoupon(surveyId);
+    if (!stored) return;
+    setPendingClaim(stored.pendingClaim);
+    setResponseId(stored.responseId);
+    setName(stored.customerName);
+    setEmail(stored.initialEmail);
+    setRewardStatus("pending_contact");
+    setIsSubmitted(true);
+  }, [isPreview, surveyId]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,11 +116,81 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
     setIssuedReward(result.reward);
     setCompletionMessage(result.completionMessage);
     setResponseId(result.responseId);
+    setRewardStatus(result.rewardStatus ?? null);
+    setPendingClaim(result.pendingClaim ?? null);
+    setContactFlowDone(false);
+    setDismissedRequired(false);
+    if (result.pendingClaim) {
+      savePendingCoupon(surveyId, {
+        pendingClaim: result.pendingClaim,
+        responseId: result.responseId,
+        customerName: trimmedName,
+        initialEmail: trimmedEmail,
+        initialPhone: "",
+      });
+    } else {
+      clearPendingCoupon(surveyId);
+    }
     setIsSubmitted(true);
     setIsLoading(false);
   }
 
+  function handleCouponResolved(result: CouponFinalizationResult) {
+    clearPendingCoupon(surveyId);
+    setPendingClaim(null);
+    setDismissedRequired(false);
+    setContactFlowDone(true);
+    setIssuedReward(result.reward);
+    setResponseId(result.responseId ?? responseId);
+    setCompletionMessage(result.completionMessage ?? result.error ?? completionMessage);
+    setRewardStatus(
+      result.status === "issued"
+        ? "issued"
+        : result.status === "already_claimed"
+          ? "already_claimed"
+          : result.status === "skipped_no_coupon"
+            ? "not_applicable"
+            : rewardStatus,
+    );
+  }
+
   if (isSubmitted) {
+    if (pendingClaim) {
+      return (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Pesquisa enviada</CardTitle>
+              <CardDescription>
+                {dismissedRequired
+                  ? "Sua resposta foi registrada. Seu cupom continua reservado por alguns minutos se você quiser deixar o contato."
+                  : "Sua resposta foi registrada. Falta só decidir sobre o contato para o cupom."}
+              </CardDescription>
+            </CardHeader>
+            {dismissedRequired ? (
+              <CardContent>
+                <Button
+                  type="button"
+                  className="h-12 w-full text-base"
+                  onClick={() => setDismissedRequired(false)}
+                >
+                  Deixar contato para liberar o cupom
+                </Button>
+              </CardContent>
+            ) : null}
+          </Card>
+          {!dismissedRequired ? (
+            <CouponContactPopup
+              pendingClaim={pendingClaim}
+              initialName={name.trim()}
+              initialEmail={email.trim()}
+              onResolved={handleCouponResolved}
+              onDismissRequired={() => setDismissedRequired(true)}
+            />
+          ) : null}
+        </>
+      );
+    }
     return (
       <SubmissionCompletionCard
         reward={issuedReward}
@@ -98,6 +198,10 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
         surveyId={surveyId}
         responseId={responseId}
         customerName={name.trim()}
+        title="Pesquisa enviada"
+        showProfileInvite={
+          !contactFlowDone && rewardStatus !== "already_claimed" && rewardStatus !== "out_of_stock"
+        }
       />
     );
   }
@@ -111,6 +215,14 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
             ? "Visualização administrativa. Nenhuma resposta será salva."
             : "Leva menos de um minuto. Seus dados ajudam a empresa a melhorar a experiencia."}
         </CardDescription>
+        {!isPreview && publicRewardRuleText(rewardConfig) ? (
+          <p className="mt-3 rounded-xl border border-brand/30 bg-brand-soft/60 px-4 py-3 text-sm font-medium leading-6 text-text-primary">
+            {rewardConfig?.rewardTitle ? (
+              <strong>Você pode receber: {rewardConfig.rewardTitle}. </strong>
+            ) : null}
+            {publicRewardRuleText(rewardConfig)}
+          </p>
+        ) : null}
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={handleSubmit}>
@@ -174,7 +286,11 @@ export function PublicResponseForm({ surveyId, isPreview = false }: PublicRespon
             </p>
           ) : (
             <Button className="w-full" type="submit" disabled={isLoading}>
-              {isLoading ? "Enviando..." : "Enviar resposta"}
+              {isLoading
+                ? "Enviando..."
+                : rewardConfig
+                  ? "Enviar e ver meu cupom"
+                  : "Enviar resposta"}
             </Button>
           )}
         </form>
