@@ -39,7 +39,7 @@ describe("overflow horizontal no mobile", () => {
   it("Pesquisas usa coluna minmax(0,1fr) e card contido", () => {
     expect(surveys).toContain("grid-cols-[minmax(0,1fr)]");
     expect(surveys).toContain("min-w-0 overflow-hidden");
-    expect(surveys).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    expect(surveys).toContain("flex min-w-0 items-center md:justify-end");
   });
 
   it("Respostas usa o mesmo padrão contido", () => {
