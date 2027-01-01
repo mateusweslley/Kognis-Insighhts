@@ -9,7 +9,11 @@ import {
   isValidCampaignRewardType,
   isValidCampaignStatus,
   isValidCampaignType,
+  isValidContactCaptureMode,
   isValidIdentityRequirement,
+  normalizePublicRewardConfig,
+  publicRewardRuleText,
+  validateContactCaptureCombination,
 } from "@/lib/campaign-utils";
 
 describe("campaign-utils: status", () => {
@@ -78,6 +82,7 @@ describe("campaign-utils: code mode", () => {
 
 describe("campaign-utils: claim status", () => {
   it("aceita issued, redeemed e voided", () => {
+    expect(isValidCampaignClaimStatus("pending_contact")).toBe(true);
     expect(isValidCampaignClaimStatus("issued")).toBe(true);
     expect(isValidCampaignClaimStatus("redeemed")).toBe(true);
     expect(isValidCampaignClaimStatus("voided")).toBe(true);
@@ -143,5 +148,31 @@ describe("campaign-utils: expiração derivada", () => {
     expect(
       isClaimExpired({ status: "redeemed", expires_at: "2026-09-01T00:00:00Z" }, now),
     ).toBe(false);
+  });
+});
+
+describe("campaign-utils: contato pelo cupom", () => {
+  it("valida modos e combinações com identidade", () => {
+    expect(isValidContactCaptureMode("phone")).toBe(true);
+    expect(isValidContactCaptureMode("both")).toBe(true);
+    expect(isValidContactCaptureMode("cpf")).toBe(false);
+    expect(validateContactCaptureCombination({ identityRequirement: "none", contactCaptureMode: "phone", couponRequiresContact: false })).toBeNull();
+    expect(validateContactCaptureCombination({ identityRequirement: "email", contactCaptureMode: "phone", couponRequiresContact: true })).toMatch(/precisa pedir e-mail/);
+    expect(validateContactCaptureCombination({ identityRequirement: "phone", contactCaptureMode: "both", couponRequiresContact: false })).toMatch(/precisa exigir contato/);
+    expect(validateContactCaptureCombination({ identityRequirement: "phone", contactCaptureMode: "both", couponRequiresContact: true })).toBeNull();
+  });
+
+  it("normaliza configuração pública e frase da regra sem prometer sem recompensa", () => {
+    expect(normalizePublicRewardConfig({ reward_available: false })).toBeNull();
+    const config = normalizePublicRewardConfig({
+      reward_available: true,
+      contact_capture_mode: "email",
+      coupon_requires_contact: true,
+      reward_title: "10% OFF",
+    });
+    expect(config).toMatchObject({ rewardAvailable: true, contactCaptureMode: "email", couponRequiresContact: true });
+    expect(publicRewardRuleText(config)).toContain("pediremos seu e-mail para liberar");
+    expect(publicRewardRuleText(null)).toBeNull();
+    expect(publicRewardRuleText({ rewardAvailable: true, contactCaptureMode: "phone", couponRequiresContact: false, rewardTitle: null, rewardDescription: null })).toContain("liberado do mesmo jeito");
   });
 });

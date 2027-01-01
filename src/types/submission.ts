@@ -1,8 +1,13 @@
-import type { CampaignCodeMode, CampaignRewardType } from "@/types/campaign";
+import type {
+  CampaignCodeMode,
+  CampaignRewardType,
+  ContactCaptureMode,
+} from "@/types/campaign";
 import type { ResponseAnswers } from "@/types/response";
 
 export const submissionEligibilityStatuses = [
   "not_applicable",
+  "pending_contact",
   "issued",
   "already_claimed",
   "out_of_stock",
@@ -63,5 +68,41 @@ export type SubmissionGatewayResult = {
   completionMessage: string | null;
   reward: IssuedRewardPayload | null;
   rewardStatus?: SubmissionEligibilityStatus | null;
+  pendingClaim?: PendingCouponClaim | null;
+  error: string | null;
+};
+
+export type PendingCouponClaim = {
+  token: string;
+  contactCaptureMode: ContactCaptureMode;
+  couponRequiresContact: boolean;
+  pendingExpiresAt: string | null;
+  rewardTitle: string | null;
+  rewardDescription: string | null;
+};
+
+export type CouponFinalizationStatus =
+  | "issued"
+  | "skipped_no_coupon"
+  | "already_claimed"
+  | "expired"
+  | "contact_conflict"
+  | "invalid_contact"
+  | "invalid_token";
+
+export type CouponFinalizationInput = {
+  token: string;
+  action: "contact" | "skip";
+  name?: string | null;
+  whatsapp?: string | null;
+  email?: string | null;
+  offersConsent?: boolean;
+};
+
+export type CouponFinalizationResult = {
+  status: CouponFinalizationStatus | null;
+  responseId: string | null;
+  completionMessage: string | null;
+  reward: IssuedRewardPayload | null;
   error: string | null;
 };

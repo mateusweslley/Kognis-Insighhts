@@ -45,7 +45,7 @@ export function CustomerManager({ initialProfiles, acceptance, responses30d, sur
     {visible.length === 0 ? <Card><CardHeader><CardTitle>Nenhum cliente encontrado</CardTitle><CardDescription>Quando alguém aceitar criar perfil ao fim da pesquisa, aparece aqui.</CardDescription></CardHeader></Card> :
     <div className="grid gap-4 lg:grid-cols-2">{visible.map((profile)=>{
       const links = manualInviteLinks(profile, surveyUrl);
-      return <Card key={profile.id} className={profile.id===highlightedProfileId ? "border-brand ring-2 ring-brand/30" : undefined}><CardHeader><CardTitle>{profile.name}</CardTitle>
+      return <Card key={profile.id} className={profile.id===highlightedProfileId ? "border-brand ring-2 ring-brand/30" : undefined}><CardHeader><CardTitle>{profile.name?.trim() || "Sem nome"}</CardTitle>
       <CardDescription>{profile.whatsapp_normalized ? `WhatsApp ${formatWhatsapp(profile.whatsapp_normalized)}` : ""}{profile.whatsapp_normalized&&profile.email_normalized?" · ":""}{profile.email_normalized??""}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-3 gap-2 text-center text-sm">

@@ -42,7 +42,7 @@ import {
   DEFAULT_COUPON_LIMIT,
   getCouponLimitUsage,
 } from "@/lib/campaign-coupon-limit";
-import { isClaimExpired } from "@/lib/campaign-utils";
+import { isClaimExpired, publicRewardRuleText } from "@/lib/campaign-utils";
 import { createClient } from "@/lib/supabase/client";
 import type {
   CampaignClaim,
@@ -53,6 +53,7 @@ import type {
   CampaignStatus,
   CampaignType,
   CampaignWithSurvey,
+  ContactCaptureMode,
   IdentityRequirement,
   SanitizedCampaignClaimView,
 } from "@/types/campaign";
@@ -67,6 +68,10 @@ import {
   campaignStatuses,
   campaignTypeLabels,
   campaignTypes,
+  contactCaptureModeDescriptions,
+  contactCaptureModeLabels,
+  contactCaptureModeSummary,
+  contactCaptureModes,
   identityRequirementDescriptions,
   identityRequirementLabels,
   identityRequirements,
@@ -90,6 +95,8 @@ type CampaignFormState = {
   endsAt: string;
   maxClaimsTotal: string;
   identityRequirement: IdentityRequirement;
+  contactCaptureMode: ContactCaptureMode;
+  couponRequiresContact: boolean;
   claimValidityDays: string;
   completionMessage: string;
   rewardEnabled: boolean;
@@ -113,6 +120,8 @@ const defaultForm: CampaignFormState = {
   endsAt: "",
   maxClaimsTotal: String(DEFAULT_COUPON_LIMIT),
   identityRequirement: "none",
+  contactCaptureMode: "phone",
+  couponRequiresContact: false,
   claimValidityDays: "",
   completionMessage: "",
   rewardEnabled: true,
@@ -208,6 +217,8 @@ export function CampaignManager({
       maxClaimsTotal:
         typeof campaign.max_claims_total === "number" ? String(campaign.max_claims_total) : "",
       identityRequirement: campaign.identity_requirement ?? "none",
+      contactCaptureMode: campaign.contact_capture_mode ?? "phone",
+      couponRequiresContact: campaign.coupon_requires_contact ?? false,
       claimValidityDays:
         typeof campaign.claim_validity_days === "number"
           ? String(campaign.claim_validity_days)
@@ -280,10 +291,19 @@ export function CampaignManager({
       [campaign.id]: sanitized,
     }));
 
-    const activeCount = rawClaims.filter((item) => item.status !== "voided").length;
+    const issuedCount = rawClaims.filter(
+      (item) => item.status === "issued" || item.status === "redeemed",
+    ).length;
+    const pendingCount = rawClaims.filter(
+      (item) =>
+        item.status === "pending_contact" &&
+        (!item.pending_expires_at || new Date(item.pending_expires_at).getTime() > Date.now()),
+    ).length;
     setCampaigns((current) =>
       current.map((item) =>
-        item.id === campaign.id ? { ...item, claims_count: activeCount } : item,
+        item.id === campaign.id
+          ? { ...item, claims_count: issuedCount, pending_claims_count: pendingCount }
+          : item,
       ),
     );
     setIsLoadingClaims(false);
@@ -300,6 +320,8 @@ export function CampaignManager({
       endsAt: state.endsAt ? toEndOfDayIso(state.endsAt) : null,
       maxClaimsTotal: state.maxClaimsTotal,
       identityRequirement: state.identityRequirement,
+      contactCaptureMode: state.contactCaptureMode,
+      couponRequiresContact: state.couponRequiresContact,
       claimValidityDays: state.claimValidityDays,
       completionMessage: state.completionMessage,
       reward: {
@@ -326,7 +348,8 @@ export function CampaignManager({
       companyId,
       editingCampaignId: editingCampaign?.id ?? null,
       currentCampaignStatus: editingCampaign?.status ?? null,
-      issuedClaimsCount: editingCampaign?.claims_count ?? 0,
+      issuedClaimsCount:
+        (editingCampaign?.claims_count ?? 0) + (editingCampaign?.pending_claims_count ?? 0),
       availableSurveys: surveys,
       existingCampaigns: campaigns,
     });
@@ -350,27 +373,49 @@ export function CampaignManager({
       ends_at: payload.ends_at,
       max_claims_total: payload.max_claims_total,
       identity_requirement: payload.identity_requirement,
+      contact_capture_mode: payload.contact_capture_mode,
+      coupon_requires_contact: payload.coupon_requires_contact,
       claim_validity_days: payload.claim_validity_days,
       completion_message: payload.completion_message,
     };
 
-    const request = editingCampaign
-      ? supabase
-          .from("campaigns")
-          .update(campaignColumns)
-          .eq("id", editingCampaign.id)
-          .select("*")
-          .single()
-      : supabase
-          .from("campaigns")
-          .insert({
-            company_id: companyId,
-            ...campaignColumns,
-          })
-          .select("*")
-          .single();
+    const saveCampaign = (columns: Record<string, unknown>) =>
+      editingCampaign
+        ? supabase
+            .from("campaigns")
+            .update(columns)
+            .eq("id", editingCampaign.id)
+            .select("*")
+            .single()
+        : supabase
+            .from("campaigns")
+            .insert({
+              company_id: companyId,
+              ...columns,
+            })
+            .select("*")
+            .single();
 
-    const { data, error: saveError } = await request;
+    let { data, error: saveError } = await saveCampaign(campaignColumns);
+
+    // Preview sem migration 024: só repete sem as colunas novas quando a
+    // configuração escolhida é exatamente o padrão (telefone + liberar).
+    // Qualquer regra diferente falha honestamente, sem sucesso falso.
+    if (
+      saveError &&
+      payload.identity_requirement === "none" &&
+      payload.contact_capture_mode === "phone" &&
+      !payload.coupon_requires_contact &&
+      (saveError.message.includes("contact_capture_mode") ||
+        saveError.message.includes("coupon_requires_contact"))
+    ) {
+      const {
+        contact_capture_mode: _contactCaptureMode,
+        coupon_requires_contact: _couponRequiresContact,
+        ...legacyCampaignColumns
+      } = campaignColumns;
+      ({ data, error: saveError } = await saveCampaign(legacyCampaignColumns));
+    }
 
     if (saveError) {
       console.error("Erro ao salvar campanha:", saveError);
@@ -438,11 +483,15 @@ export function CampaignManager({
 
     const savedCampaign: CampaignWithSurvey = {
       ...savedCampaignRow,
+      contact_capture_mode: savedCampaignRow.contact_capture_mode ?? payload.contact_capture_mode,
+      coupon_requires_contact:
+        savedCampaignRow.coupon_requires_contact ?? payload.coupon_requires_contact,
       survey_id: payload.survey_id,
       linked_survey_id: payload.survey_id,
       survey_title: resolvedSurveyTitle,
       reward: savedReward,
       claims_count: editingCampaign?.claims_count ?? 0,
+      pending_claims_count: editingCampaign?.pending_claims_count ?? 0,
     };
 
     setCampaigns((current) =>
@@ -515,6 +564,9 @@ export function CampaignManager({
     const updatedCampaign: CampaignWithSurvey = {
       ...campaign,
       ...updatedRow,
+      contact_capture_mode: updatedRow.contact_capture_mode ?? campaign.contact_capture_mode ?? "phone",
+      coupon_requires_contact:
+        updatedRow.coupon_requires_contact ?? campaign.coupon_requires_contact ?? false,
       survey_id: effectiveSurveyId,
       linked_survey_id: effectiveSurveyId,
       survey_title:
@@ -523,6 +575,7 @@ export function CampaignManager({
         null,
       reward: campaign.reward ?? null,
       claims_count: campaign.claims_count ?? 0,
+      pending_claims_count: campaign.pending_claims_count ?? 0,
     };
 
     setCampaigns((current) =>
@@ -1001,12 +1054,22 @@ export function CampaignManager({
                     <Select
                       id="campaign-identity"
                       value={form.identityRequirement}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const identityRequirement = event.target.value as IdentityRequirement;
                         setForm((current) => ({
                           ...current,
-                          identityRequirement: event.target.value as IdentityRequirement,
-                        }))
-                      }
+                          identityRequirement,
+                          couponRequiresContact:
+                            identityRequirement === "none" ? current.couponRequiresContact : true,
+                          contactCaptureMode:
+                            identityRequirement === "email" && current.contactCaptureMode === "phone"
+                              ? "email"
+                              : identityRequirement === "phone" &&
+                                  current.contactCaptureMode === "email"
+                                ? "phone"
+                                : current.contactCaptureMode,
+                        }));
+                      }}
                     >
                       {identityRequirements.map((req) => (
                         <option key={req} value={req}>
@@ -1018,6 +1081,77 @@ export function CampaignManager({
                       {identityRequirementDescriptions[form.identityRequirement]}
                     </p>
                   </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="campaign-contact-mode">Contato pedido no pop-up</Label>
+                    <Select
+                      id="campaign-contact-mode"
+                      value={form.contactCaptureMode}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          contactCaptureMode: event.target.value as ContactCaptureMode,
+                        }))
+                      }
+                    >
+                      {contactCaptureModes.map((mode) => (
+                        <option
+                          key={mode}
+                          value={mode}
+                          disabled={
+                            (form.identityRequirement === "email" && mode === "phone") ||
+                            (form.identityRequirement === "phone" && mode === "email")
+                          }
+                        >
+                          {contactCaptureModeLabels[mode]}
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      {contactCaptureModeDescriptions[form.contactCaptureMode]} O nome é sempre
+                      opcional e vem antes do contato.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="campaign-coupon-contact-policy">Cupom sem cadastro</Label>
+                    <Select
+                      id="campaign-coupon-contact-policy"
+                      value={form.couponRequiresContact ? "require" : "release"}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          couponRequiresContact: event.target.value === "require",
+                        }))
+                      }
+                    >
+                      <option value="release" disabled={form.identityRequirement !== "none"}>
+                        Liberar sem cadastro (recomendado)
+                      </option>
+                      <option value="require">Exigir contato para liberar</option>
+                    </Select>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      {form.couponRequiresContact
+                        ? "Sem contato, a avaliação é salva, mas o código não é liberado."
+                        : "O cliente pode tocar em “Agora não” e receber o cupom do mesmo jeito."}
+                      {form.identityRequirement !== "none"
+                        ? " Como a identidade é obrigatória, exigir contato fica travado."
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-md border border-brand/30 bg-brand-soft/40 px-3 py-3 text-sm leading-6 text-text-primary">
+                  <strong>Frase que o cliente verá antes de começar: </strong>
+                  {form.rewardEnabled
+                    ? publicRewardRuleText({
+                        rewardAvailable: true,
+                        contactCaptureMode: form.contactCaptureMode,
+                        couponRequiresContact: form.couponRequiresContact,
+                        rewardTitle: form.rewardTitle.trim() || null,
+                        rewardDescription: null,
+                      })
+                    : "Sem recompensa ativa, a pesquisa não promete cupom e o pop-up de contato não aparece."}
                 </div>
               </div>
 
@@ -1063,9 +1197,22 @@ export function CampaignManager({
                       Ocultar prévia
                     </Button>
                   </div>
+                  {form.rewardEnabled ? (
+                    <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm leading-6 text-text-primary">
+                      <strong>Antes da pesquisa:</strong>{" "}
+                      {publicRewardRuleText({
+                        rewardAvailable: true,
+                        contactCaptureMode: form.contactCaptureMode,
+                        couponRequiresContact: form.couponRequiresContact,
+                        rewardTitle: form.rewardTitle.trim() || null,
+                        rewardDescription: null,
+                      })}
+                    </p>
+                  ) : null}
                   <SubmissionCompletionCard
                     reward={liveFormPreview.reward}
                     completionMessage={liveFormPreview.completionMessage}
+                    showProfileInvite={false}
                   />
                 </div>
               ) : null}
@@ -1180,11 +1327,23 @@ export function CampaignManager({
                             : claimsCount}
                         </strong>
                       </span>
+                      {(campaign.pending_claims_count ?? 0) > 0 ? (
+                        <span>
+                          Aguardando contato:{" "}
+                          <strong className="font-medium text-text-primary">
+                            {campaign.pending_claims_count}
+                          </strong>
+                        </span>
+                      ) : null}
                     </div>
 
                     <p className="text-xs text-muted-foreground">
                       {formatCampaignPeriod(campaign.starts_at, campaign.ends_at)} · Identidade:{" "}
-                      {identityRequirementLabels[campaign.identity_requirement ?? "none"]}
+                      {identityRequirementLabels[campaign.identity_requirement ?? "none"]} ·{" "}
+                      {contactCaptureModeSummary(
+                        campaign.contact_capture_mode,
+                        campaign.coupon_requires_contact,
+                      )}
                     </p>
 
                     {campaign.description ? (
@@ -1423,6 +1582,15 @@ function CampaignPreviewModal({
             </p>
           </div>
           <div>
+            <p className="text-xs text-muted-foreground">Contato pelo cupom</p>
+            <p className="mt-0.5 font-medium text-text-primary">
+              {contactCaptureModeSummary(
+                campaign.contact_capture_mode,
+                campaign.coupon_requires_contact,
+              )}
+            </p>
+          </div>
+          <div>
             <p className="text-xs text-muted-foreground">Modo do código</p>
             <p className="mt-0.5 font-medium text-text-primary">
               {campaign.reward
@@ -1432,9 +1600,22 @@ function CampaignPreviewModal({
           </div>
         </div>
 
+        {campaign.reward ? (
+          <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm leading-6 text-text-primary">
+            <strong>Antes da pesquisa:</strong>{" "}
+            {publicRewardRuleText({
+              rewardAvailable: true,
+              contactCaptureMode: campaign.contact_capture_mode ?? "phone",
+              couponRequiresContact: campaign.coupon_requires_contact ?? false,
+              rewardTitle: campaign.reward.title,
+              rewardDescription: campaign.reward.description,
+            })}
+          </p>
+        ) : null}
         <SubmissionCompletionCard
           reward={preview.reward}
           completionMessage={preview.completionMessage}
+          showProfileInvite={false}
         />
       </CardContent>
     </Card>
@@ -1458,7 +1639,12 @@ function CampaignDetailsPanel({
 }) {
   const lifecycle = getCampaignLifecyclePermissions(campaign);
   const reward = campaign.reward ?? null;
-  const claimsCount = campaign.claims_count ?? claims.filter((c) => c.status !== "voided").length;
+  const claimsCount =
+    campaign.claims_count ??
+    claims.filter((c) => c.status === "issued" || c.status === "redeemed").length;
+  const pendingClaimsCount =
+    campaign.pending_claims_count ??
+    claims.filter((c) => c.status === "pending_contact").length;
 
   return (
     <Card>
@@ -1535,6 +1721,13 @@ function CampaignDetailsPanel({
               {identityRequirementLabels[campaign.identity_requirement ?? "none"]}
             </p>
             <p className="text-sm text-text-primary">
+              <span className="text-muted-foreground">Contato pelo cupom:</span>{" "}
+              {contactCaptureModeSummary(
+                campaign.contact_capture_mode,
+                campaign.coupon_requires_contact,
+              )}
+            </p>
+            <p className="text-sm text-text-primary">
               <span className="text-muted-foreground">Validade do cupom:</span>{" "}
               {typeof campaign.claim_validity_days === "number"
                 ? `${campaign.claim_validity_days} dias`
@@ -1552,6 +1745,12 @@ function CampaignDetailsPanel({
               Operação
             </div>
             <CouponLimitUsageView issued={claimsCount} limit={campaign.max_claims_total} />
+            {pendingClaimsCount > 0 ? (
+              <p className="text-xs font-medium text-text-secondary">
+                {pendingClaimsCount} cupom(ns) aguardando contato — reservado(s) no estoque por até
+                30 minutos, ainda não emitido(s).
+              </p>
+            ) : null}
             <p className="text-xs font-medium text-text-secondary">
               Situação: {campaignDisplayStatusLabels[lifecycle.displayStatus]}
             </p>
@@ -1563,11 +1762,11 @@ function CampaignDetailsPanel({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-base font-semibold text-text-primary">
-                Benefícios emitidos (Claims)
+                Benefícios e reservas (Claims)
               </h3>
               <p className="text-xs text-muted-foreground">
-                Histórico de códigos gerados para respondentes desta campanha. Dados de
-                identificação permanecem protegidos.
+                Histórico de códigos emitidos e reservas aguardando contato. Reservas pendentes
+                não mostram código e não contam como cupom emitido.
               </p>
             </div>
             <Button
@@ -1615,7 +1814,7 @@ function CampaignDetailsPanel({
                     return (
                       <tr key={claim.id}>
                         <td className="px-4 py-3 font-mono font-semibold text-text-primary">
-                          {claim.code ?? "—"}
+                          {claim.status === "pending_contact" ? "Aguardando contato" : claim.code ?? "—"}
                         </td>
                         <td className="px-4 py-3">
                           <Badge
@@ -1626,17 +1825,23 @@ function CampaignDetailsPanel({
                                   ? "success"
                                   : claim.status === "redeemed"
                                     ? "info"
-                                    : "default"
+                                    : claim.status === "pending_contact"
+                                      ? "warning"
+                                      : "default"
                             }
                           >
                             {expired ? "Expirada" : campaignClaimStatusLabels[claim.status]}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-text-secondary">
-                          {formatDate(claim.issued_at)}
+                          {formatDate(claim.reserved_at ?? claim.issued_at)}
                         </td>
                         <td className="px-4 py-3 text-text-secondary">
-                          {claim.expires_at ? formatDate(claim.expires_at) : "Sem validade"}
+                          {claim.status === "pending_contact" && claim.pending_expires_at
+                            ? `Reserva até ${formatDateTime(claim.pending_expires_at)}`
+                            : claim.expires_at
+                              ? formatDate(claim.expires_at)
+                              : "Sem validade"}
                         </td>
                         <td className="px-4 py-3 text-text-secondary">
                           {claim.survey_title ?? campaign.survey_title ?? "—"}
@@ -1657,6 +1862,13 @@ function CampaignDetailsPanel({
 
 function getFriendlyCampaignError(message: string, code?: string) {
   const normalizedMessage = message.toLowerCase();
+
+  if (
+    normalizedMessage.includes("contact_capture_mode") ||
+    normalizedMessage.includes("coupon_requires_contact")
+  ) {
+    return "A configuração de contato do cupom ainda não está ativa neste ambiente. A migration 024 precisa ser aplicada antes de salvar essa regra.";
+  }
 
   if (normalizedMessage.includes("survey already has an active campaign")) {
     return "Esta pesquisa já possui uma campanha ativa. Pause ou arquive a campanha atual antes de ativar outra.";
@@ -1725,4 +1937,16 @@ function toStartOfDayIso(dateInput: string): string {
 
 function toEndOfDayIso(dateInput: string): string {
   return `${dateInput.trim()}T23:59:59.999Z`;
+}
+
+function formatDateTime(date: string) {
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return date;
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
 }

@@ -3,6 +3,12 @@
 import { ArrowLeft, Check, Gift } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import {
+  clearPendingCoupon,
+  CouponContactPopup,
+  loadPendingCoupon,
+  savePendingCoupon,
+} from "@/components/responses/coupon-contact-popup";
 import { SubmissionCompletionCard } from "@/components/responses/submission-completion-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,8 +20,15 @@ import {
   validatePublicSurveyQuestion,
   type PublicSurveyFormValues,
 } from "@/lib/public-survey-validation";
+import { publicRewardRuleText } from "@/lib/campaign-utils";
 import { submitPublicSurveyResponse } from "@/lib/submission-gateway";
-import type { IssuedRewardPayload } from "@/types/submission";
+import type { PublicRewardConfig } from "@/types/campaign";
+import type {
+  CouponFinalizationResult,
+  IssuedRewardPayload,
+  PendingCouponClaim,
+  SubmissionEligibilityStatus,
+} from "@/types/submission";
 import type { SurveyQuestion } from "@/types/survey-question";
 
 type DynamicPublicResponseFormProps = {
@@ -25,6 +38,7 @@ type DynamicPublicResponseFormProps = {
   establishmentName?: string | null;
   surveyTitle?: string;
   surveyDescription?: string | null;
+  rewardConfig?: PublicRewardConfig | null;
 };
 
 const AUTO_ADVANCE_DELAY_MS = 300;
@@ -36,6 +50,7 @@ export function DynamicPublicResponseForm({
   establishmentName = null,
   surveyTitle,
   surveyDescription = null,
+  rewardConfig = null,
 }: DynamicPublicResponseFormProps) {
   const [values, setValues] = useState<PublicSurveyFormValues>({});
   // -1 = abertura; 0..n-1 = pergunta atual
@@ -46,6 +61,13 @@ export function DynamicPublicResponseForm({
   const [issuedReward, setIssuedReward] = useState<IssuedRewardPayload | null>(null);
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
   const [responseId, setResponseId] = useState<string | null>(null);
+  const [pendingClaim, setPendingClaim] = useState<PendingCouponClaim | null>(null);
+  const [rewardStatus, setRewardStatus] = useState<SubmissionEligibilityStatus | null>(null);
+  const [contactFlowDone, setContactFlowDone] = useState(false);
+  const [dismissedRequired, setDismissedRequired] = useState(false);
+  const [restoredName, setRestoredName] = useState("");
+  const [restoredEmail, setRestoredEmail] = useState("");
+  const [restoredPhone, setRestoredPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const advanceTimer = useRef<number | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -57,6 +79,19 @@ export function DynamicPublicResponseForm({
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, [step]);
+
+  useEffect(() => {
+    if (isPreview) return;
+    const stored = loadPendingCoupon(surveyId);
+    if (!stored) return;
+    setPendingClaim(stored.pendingClaim);
+    setResponseId(stored.responseId);
+    setRestoredName(stored.customerName);
+    setRestoredEmail(stored.initialEmail);
+    setRestoredPhone(stored.initialPhone);
+    setRewardStatus("pending_contact");
+    setIsSubmitted(true);
+  }, [isPreview, surveyId]);
 
   useEffect(
     () => () => {
@@ -134,18 +169,97 @@ export function DynamicPublicResponseForm({
     setIssuedReward(result.reward);
     setCompletionMessage(result.completionMessage);
     setResponseId(result.responseId);
+    setRewardStatus(result.rewardStatus ?? null);
+    setPendingClaim(result.pendingClaim ?? null);
+    setContactFlowDone(false);
+    setDismissedRequired(false);
+    if (result.pendingClaim) {
+      savePendingCoupon(surveyId, {
+        pendingClaim: result.pendingClaim,
+        responseId: result.responseId,
+        customerName: findCustomerName(questions, values),
+        initialEmail: findCustomerAnswer(questions, values, "email"),
+        initialPhone: findCustomerAnswer(questions, values, "phone"),
+      });
+    } else {
+      clearPendingCoupon(surveyId);
+    }
     setIsSubmitted(true);
     setIsLoading(false);
   }
 
+  function handleCouponResolved(result: CouponFinalizationResult) {
+    clearPendingCoupon(surveyId);
+    setPendingClaim(null);
+    setDismissedRequired(false);
+    setContactFlowDone(true);
+    setIssuedReward(result.reward);
+    setResponseId(result.responseId ?? responseId);
+    setCompletionMessage(result.completionMessage ?? result.error ?? completionMessage);
+    setRewardStatus(
+      result.status === "issued"
+        ? "issued"
+        : result.status === "already_claimed"
+          ? "already_claimed"
+          : result.status === "skipped_no_coupon"
+            ? "not_applicable"
+            : rewardStatus,
+    );
+  }
+
   if (isSubmitted) {
+    const customerName = findCustomerName(questions, values) || restoredName;
+    if (pendingClaim) {
+      return (
+        <>
+          <Card>
+            <CardContent className="space-y-4 px-5 py-6 text-center sm:px-7">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+                <Check className="h-7 w-7" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-2xl font-bold text-text-primary">Pesquisa enviada</h2>
+                <p className="text-base leading-6 text-text-secondary">
+                  {dismissedRequired
+                    ? "Sua resposta foi registrada. Seu cupom continua reservado por alguns minutos se você quiser deixar o contato."
+                    : "Sua resposta foi registrada. Falta só decidir sobre o contato para o cupom."}
+                </p>
+              </div>
+              {dismissedRequired ? (
+                <Button
+                  type="button"
+                  className="h-12 w-full text-base"
+                  onClick={() => setDismissedRequired(false)}
+                >
+                  Deixar contato para liberar o cupom
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+          {!dismissedRequired ? (
+            <CouponContactPopup
+              pendingClaim={pendingClaim}
+              initialName={customerName}
+              initialEmail={findCustomerAnswer(questions, values, "email") || restoredEmail}
+              initialPhone={findCustomerAnswer(questions, values, "phone") || restoredPhone}
+              onResolved={handleCouponResolved}
+              onDismissRequired={() => setDismissedRequired(true)}
+            />
+          ) : null}
+        </>
+      );
+    }
     return (
       <SubmissionCompletionCard
         reward={issuedReward}
         completionMessage={completionMessage}
         surveyId={surveyId}
         responseId={responseId}
-        customerName={findCustomerName(questions, values)}
+        customerName={customerName}
+        title="Pesquisa enviada"
+        showProfileInvite={
+          !contactFlowDone && rewardStatus !== "already_claimed" && rewardStatus !== "out_of_stock"
+        }
       />
     );
   }
@@ -157,7 +271,7 @@ export function DynamicPublicResponseForm({
           {step === -1 ? (
             <div key="intro" className="survey-step-enter space-y-5 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand">
-                <Gift className="h-7 w-7" />
+                {rewardConfig ? <Gift className="h-7 w-7" /> : <Check className="h-7 w-7" />}
               </div>
               <div className="space-y-2">
                 {establishmentName ? (
@@ -173,9 +287,16 @@ export function DynamicPublicResponseForm({
                   {surveyTitle || "Como foi sua experiência hoje?"}
                 </h2>
                 <p className="text-base leading-6 text-text-secondary">
-                  {surveyDescription ||
-                    "Responda em menos de 1 minuto e ganhe um cupom para a próxima visita."}
+                  {surveyDescription || "Responda em menos de 1 minuto."}
                 </p>
+                {publicRewardRuleText(rewardConfig) ? (
+                  <p className="rounded-xl border border-brand/30 bg-brand-soft/60 px-4 py-3 text-left text-sm font-medium leading-6 text-text-primary">
+                    {rewardConfig?.rewardTitle ? (
+                      <strong>Você pode receber: {rewardConfig.rewardTitle}. </strong>
+                    ) : null}
+                    {publicRewardRuleText(rewardConfig)}
+                  </p>
+                ) : null}
               </div>
               {isPreview ? (
                 <p className="rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm font-medium text-success">
@@ -264,7 +385,11 @@ export function DynamicPublicResponseForm({
                 </p>
               ) : isLastStep ? (
                 <Button type="submit" className="h-12 w-full text-base" disabled={isLoading}>
-                  {isLoading ? "Enviando..." : "Receber meu cupom"}
+                  {isLoading
+                    ? "Enviando..."
+                    : rewardConfig
+                      ? "Enviar e ver meu cupom"
+                      : "Enviar resposta"}
                 </Button>
               ) : question.type === "rating" ||
                 question.type === "rating_10" ||
@@ -557,4 +682,13 @@ function createSubmissionKey(): string {
 function findCustomerName(questions: SurveyQuestion[], values: PublicSurveyFormValues): string {
   const nameQuestion = questions.find((question) => question.type === "full_name");
   return nameQuestion ? (values[nameQuestion.id] ?? "").trim() : "";
+}
+
+function findCustomerAnswer(
+  questions: SurveyQuestion[],
+  values: PublicSurveyFormValues,
+  type: "email" | "phone",
+): string {
+  const question = questions.find((item) => item.type === type);
+  return question ? (values[question.id] ?? "").trim() : "";
 }

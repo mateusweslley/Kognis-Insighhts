@@ -4,7 +4,9 @@ import {
   isValidCampaignRewardType,
   isValidCampaignStatus,
   isValidCampaignType,
+  isValidContactCaptureMode,
   isValidIdentityRequirement,
+  validateContactCaptureCombination,
 } from "@/lib/campaign-utils";
 import type {
   Campaign,
@@ -17,6 +19,7 @@ import type {
   CampaignSurvey,
   CampaignType,
   CampaignWithSurvey,
+  ContactCaptureMode,
   IdentityRequirement,
   SanitizedCampaignClaimView,
 } from "@/types/campaign";
@@ -54,6 +57,8 @@ export type CampaignAdminFormInput = {
   endsAt?: string | null;
   maxClaimsTotal?: string | number | null;
   identityRequirement?: string;
+  contactCaptureMode?: string;
+  couponRequiresContact?: boolean;
   claimValidityDays?: string | number | null;
   completionMessage?: string | null;
   reward?: CampaignRewardFormInput | null;
@@ -80,6 +85,8 @@ export type ValidatedCampaignAdminPayload = {
   ends_at: string | null;
   max_claims_total: number | null;
   identity_requirement: IdentityRequirement;
+  contact_capture_mode: ContactCaptureMode;
+  coupon_requires_contact: boolean;
   claim_validity_days: number | null;
   completion_message: string | null;
   reward: ValidatedCampaignRewardPayload | null;
@@ -303,6 +310,24 @@ export function validateCampaignAdminInput(
     };
   }
 
+  const contactCaptureModeRaw = input.contactCaptureMode ?? "phone";
+  const couponRequiresContact = input.couponRequiresContact ?? false;
+  if (!isValidContactCaptureMode(contactCaptureModeRaw)) {
+    return {
+      valid: false,
+      data: null,
+      error: "Escolha quais contatos o pop-up deve pedir (telefone, e-mail ou os dois).",
+    };
+  }
+  const contactCombinationError = validateContactCaptureCombination({
+    identityRequirement: identityRaw,
+    contactCaptureMode: contactCaptureModeRaw,
+    couponRequiresContact,
+  });
+  if (contactCombinationError) {
+    return { valid: false, data: null, error: contactCombinationError };
+  }
+
   const surveyId = normalizeOptionalText(input.surveyId);
   if (surveyId && context.availableSurveys) {
     const matchedSurvey = context.availableSurveys.find((survey) => survey.id === surveyId);
@@ -376,6 +401,8 @@ export function validateCampaignAdminInput(
       ends_at: endsAtResult.iso,
       max_claims_total: maxClaimsTotal,
       identity_requirement: identityRaw as IdentityRequirement,
+      contact_capture_mode: contactCaptureModeRaw as ContactCaptureMode,
+      coupon_requires_contact: couponRequiresContact,
       claim_validity_days: validityDaysResult.value,
       completion_message: completionMessage,
       reward: validatedReward,
@@ -553,11 +580,11 @@ export function sanitizeClaimForAdminView(
 
   if (hasIdentity) {
     if (options?.identityRequirement === "email") {
-      identityLabel = "E-mail verificado";
+      identityLabel = "Identificado por e-mail";
     } else if (options?.identityRequirement === "phone") {
-      identityLabel = "Telefone verificado";
+      identityLabel = "Identificado por telefone";
     } else {
-      identityLabel = "Identidade verificada";
+      identityLabel = "Identidade registrada";
     }
   }
 
@@ -585,6 +612,8 @@ export function sanitizeClaimForAdminView(
     code: claim.code ?? null,
     status: claim.status,
     issued_at: claim.issued_at,
+    reserved_at: claim.reserved_at ?? null,
+    pending_expires_at: claim.pending_expires_at ?? null,
     expires_at: claim.expires_at ?? null,
     redeemed_at: claim.redeemed_at ?? null,
     identity_label: identityLabel,

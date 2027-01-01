@@ -1,13 +1,26 @@
 import { COUPON_LIMIT_REACHED_MESSAGE } from "@/lib/campaign-coupon-limit";
-import { isValidCampaignCodeMode, isValidCampaignRewardType } from "@/lib/campaign-utils";
+import {
+  isValidCampaignCodeMode,
+  isValidCampaignRewardType,
+  isValidContactCaptureMode,
+  normalizePublicRewardConfig,
+} from "@/lib/campaign-utils";
 import { isDynamicResponseAnswers } from "@/lib/response-utils";
 import { createClient } from "@/lib/supabase/client";
-import type { CampaignCodeMode, CampaignRewardType } from "@/types/campaign";
+import type {
+  CampaignCodeMode,
+  CampaignRewardType,
+  ContactCaptureMode,
+} from "@/types/campaign";
 import type { ResponseAnswers } from "@/types/response";
 import {
   submissionEligibilityStatuses,
   type IssuedRewardPayload,
   type SubmissionEligibilityStatus,
+  type CouponFinalizationInput,
+  type CouponFinalizationResult,
+  type CouponFinalizationStatus,
+  type PendingCouponClaim,
   type SubmissionGatewayInput,
   type SubmissionGatewayResult,
 } from "@/types/submission";
@@ -106,6 +119,102 @@ export async function submitPublicSurveyResponse(
   return normalizeGatewayRpcData(data);
 }
 
+export async function finalizeCouponClaim(
+  input: CouponFinalizationInput,
+  client?: SupabaseGatewayClient,
+): Promise<CouponFinalizationResult> {
+  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  if (!token || (input.action !== "contact" && input.action !== "skip")) {
+    return {
+      status: "invalid_token",
+      responseId: null,
+      completionMessage: null,
+      reward: null,
+      error: "Este cupom não está mais aguardando contato. Sua resposta continua registrada.",
+    };
+  }
+
+  const supabase = client ?? (createClient() as unknown as SupabaseGatewayClient);
+  const { data, error } = await supabase.rpc("finalize_coupon_claim", {
+    p_claim_token: token,
+    p_action: input.action,
+    p_name: input.action === "contact" ? input.name?.trim() || null : null,
+    p_whatsapp: input.action === "contact" ? input.whatsapp?.trim() || null : null,
+    p_email: input.action === "contact" ? input.email?.trim() || null : null,
+    p_offers_consent: input.action === "contact" ? Boolean(input.offersConsent) : false,
+    p_consent_text_version: "coupon-contact-v1",
+  });
+
+  if (error) {
+    return {
+      status: null,
+      responseId: null,
+      completionMessage: null,
+      reward: null,
+      error: getFriendlyCouponFinalizationError(error.message, error.code),
+    };
+  }
+
+  return normalizeCouponFinalizationRpcData(data);
+}
+
+export function normalizeCouponFinalizationRpcData(raw: unknown): CouponFinalizationResult {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return {
+      status: null,
+      responseId: null,
+      completionMessage: null,
+      reward: null,
+      error: "Não foi possível liberar seu cupom agora. Tente novamente.",
+    };
+  }
+  const record = raw as Record<string, unknown>;
+  const statuses: CouponFinalizationStatus[] = [
+    "issued",
+    "skipped_no_coupon",
+    "already_claimed",
+    "expired",
+    "contact_conflict",
+    "invalid_contact",
+    "invalid_token",
+  ];
+  const status =
+    typeof record.status === "string" && statuses.includes(record.status as CouponFinalizationStatus)
+      ? (record.status as CouponFinalizationStatus)
+      : null;
+  const completionMessage =
+    typeof record.completion_message === "string" && record.completion_message.trim()
+      ? record.completion_message.trim()
+      : null;
+  const reward = status === "issued" ? normalizeIssuedRewardPayload(record.reward, completionMessage) : null;
+  const errors: Partial<Record<CouponFinalizationStatus, string>> = {
+    already_claimed: "Este contato já recebeu o cupom desta campanha. Sua resposta foi registrada.",
+    expired: "O tempo para deixar o contato e liberar este cupom acabou. Sua resposta continua registrada.",
+    contact_conflict:
+      "O telefone e o e-mail informados já pertencem a cadastros diferentes. Confira os dados ou deixe só um contato válido para esta campanha.",
+    invalid_contact: "Confira o contato informado e tente novamente.",
+    invalid_token: "Este cupom não está mais aguardando contato. Sua resposta continua registrada.",
+  };
+  return {
+    status,
+    responseId: typeof record.response_id === "string" ? record.response_id : null,
+    completionMessage: reward?.completion_message ?? completionMessage,
+    reward,
+    error: status && status !== "issued" && status !== "skipped_no_coupon" ? errors[status] ?? null : null,
+  };
+}
+
+export function getFriendlyCouponFinalizationError(message: string, code?: string): string {
+  const normalized = (message ?? "").toLowerCase();
+  if (code === "54000" || normalized.includes("rate limit")) {
+    return "Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.";
+  }
+  if (normalized.includes("finalize_coupon_claim") || normalized.includes("does not exist")) {
+    return "A liberação do cupom ainda não está ativa neste ambiente. Sua resposta foi registrada; tente novamente mais tarde.";
+  }
+  return "Não foi possível liberar seu cupom agora. Confira sua conexão e tente novamente, sem responder a pesquisa de novo.";
+}
+
 function isValidAnswersPayload(answers: ResponseAnswers | unknown): answers is ResponseAnswers {
   if (typeof answers !== "object" || answers === null || Array.isArray(answers)) {
     return false;
@@ -162,14 +271,20 @@ export function normalizeGatewayRpcData(raw: unknown): SubmissionGatewayResult {
       ? record.completion_message.trim()
       : null;
 
-  const reward = normalizeIssuedRewardPayload(record.reward, completionMessage);
-  const rewardStatus =
+  const declaredStatus =
     typeof record.reward_status === "string" &&
     submissionEligibilityStatuses.includes(record.reward_status as SubmissionEligibilityStatus)
       ? (record.reward_status as SubmissionEligibilityStatus)
-      : reward
-        ? "issued"
-        : null;
+      : null;
+  // Defesa em profundidade: reserva pendente nunca carrega código para a UI,
+  // mesmo se um backend antigo/defeituoso enviar reward junto.
+  const reward =
+    declaredStatus === "pending_contact"
+      ? null
+      : normalizeIssuedRewardPayload(record.reward, completionMessage);
+  const rewardStatus = declaredStatus ?? (reward ? "issued" : null);
+  const pendingClaim =
+    rewardStatus === "pending_contact" ? normalizePendingCouponClaim(record.pending_claim) : null;
 
   return {
     submitted: record.submitted !== false,
@@ -180,7 +295,38 @@ export function normalizeGatewayRpcData(raw: unknown): SubmissionGatewayResult {
       (rewardStatus === "out_of_stock" ? COUPON_LIMIT_REACHED_MESSAGE : null),
     reward,
     rewardStatus,
+    pendingClaim,
     error: null,
+  };
+}
+
+
+function normalizePendingCouponClaim(raw: unknown): PendingCouponClaim | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const token = typeof record.token === "string" ? record.token.trim() : "";
+  if (!token) return null;
+  const mode =
+    typeof record.contact_capture_mode === "string" &&
+    isValidContactCaptureMode(record.contact_capture_mode)
+      ? (record.contact_capture_mode as ContactCaptureMode)
+      : "phone";
+  return {
+    token,
+    contactCaptureMode: mode,
+    couponRequiresContact: record.coupon_requires_contact === true,
+    pendingExpiresAt:
+      typeof record.pending_expires_at === "string" && record.pending_expires_at.trim()
+        ? record.pending_expires_at.trim()
+        : null,
+    rewardTitle:
+      typeof record.reward_title === "string" && record.reward_title.trim()
+        ? record.reward_title.trim()
+        : null,
+    rewardDescription:
+      typeof record.reward_description === "string" && record.reward_description.trim()
+        ? record.reward_description.trim()
+        : null,
   };
 }
 
@@ -266,3 +412,5 @@ export function getFriendlySubmissionError(message: string, code?: string): stri
 
   return "Não foi possível registrar sua resposta agora. Tente novamente em alguns instantes.";
 }
+
+export { normalizePublicRewardConfig };

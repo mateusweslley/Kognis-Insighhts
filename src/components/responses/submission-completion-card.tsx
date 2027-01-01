@@ -14,6 +14,8 @@ type SubmissionCompletionCardProps = {
   surveyId?: string;
   responseId?: string | null;
   customerName?: string;
+  showProfileInvite?: boolean;
+  title?: string;
 };
 
 export function SubmissionCompletionCard({
@@ -22,6 +24,8 @@ export function SubmissionCompletionCard({
   surveyId,
   responseId,
   customerName = "",
+  showProfileInvite = true,
+  title = "Obrigado pela resposta!",
 }: SubmissionCompletionCardProps) {
   const [copied, setCopied] = useState(false);
 
@@ -47,14 +51,18 @@ export function SubmissionCompletionCard({
             <Check className="h-7 w-7" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-2xl font-bold text-text-primary">Obrigado pela resposta!</h2>
+            <h2 className="text-2xl font-bold text-text-primary">{title}</h2>
             <p className="text-base leading-6 text-text-secondary">
               {completionMessage || "Sua participação foi registrada com sucesso."}
             </p>
           </div>
-          <div className="text-left">
-            <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
-          </div>
+          {showProfileInvite ? (
+            <div className="text-left">
+              {showProfileInvite ? (
+          <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
+        ) : null}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     );
@@ -70,7 +78,7 @@ export function SubmissionCompletionCard({
     <Card>
       <CardContent className="space-y-5 px-5 py-6 sm:px-7">
         <div className="space-y-1 text-center">
-          <h2 className="text-2xl font-bold text-text-primary">Obrigado pela resposta!</h2>
+          <h2 className="text-2xl font-bold text-text-primary">{title}</h2>
           <p className="text-base leading-6 text-text-secondary">{displayMessage}</p>
         </div>
 
@@ -133,7 +141,9 @@ export function SubmissionCompletionCard({
           ) : null}
         </div>
 
-        <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
+        {showProfileInvite ? (
+          <CustomerProfileInvite surveyId={surveyId} responseId={responseId} initialName={customerName} />
+        ) : null}
       </CardContent>
     </Card>
   );

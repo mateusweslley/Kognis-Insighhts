@@ -1,3 +1,4 @@
+import { normalizePublicRewardConfig } from "@/lib/campaign-utils";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadAllSurveyQuestions, loadAllSurveyResponses } from "@/lib/survey-data-pages";
@@ -156,8 +157,22 @@ export async function getPublicSurveyById(surveyId: string): Promise<PublicSurve
   if (survey?.status === "active" && survey.company_id) {
     survey.company_name = await loadPublicCompanyName(survey.company_id);
   }
+  if (survey?.status === "active") {
+    survey.reward_config = await loadPublicRewardConfig(survey.id);
+  }
 
   return { survey, error: null };
+}
+
+async function loadPublicRewardConfig(surveyId: string) {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("get_public_survey_reward_config", {
+    p_survey_id: surveyId,
+  });
+  // Sem migration 024 ou sem campanha ativa, a introdução simplesmente não
+  // promete cupom. O envio continua pela RPC existente/legada.
+  if (error) return null;
+  return normalizePublicRewardConfig(data);
 }
 
 async function loadPublicCompanyName(companyId: string): Promise<string | null> {

@@ -56,7 +56,7 @@ export async function getCampaignsByCompany(companyId: string): Promise<Campaign
     supabase.from("campaign_rewards").select("*").in("campaign_id", campaignIds),
     supabase
       .from("campaign_claims")
-      .select("campaign_id, status")
+      .select("campaign_id, status, pending_expires_at")
       .in("campaign_id", campaignIds)
       .neq("status", "voided"),
   ]);
@@ -75,15 +75,41 @@ export async function getCampaignsByCompany(companyId: string): Promise<Campaign
     });
   }
 
+  let claimsRows: Array<Record<string, unknown>> | null = claimsRes.error
+    ? null
+    : ((claimsRes.data ?? []) as Array<Record<string, unknown>>);
+  if (!claimsRows) {
+    // Preview sem a migration 024: mantém a contagem antiga sem quebrar a tela.
+    const fallback = await supabase
+      .from("campaign_claims")
+      .select("campaign_id, status")
+      .in("campaign_id", campaignIds)
+      .neq("status", "voided");
+    claimsRows = fallback.error ? [] : ((fallback.data ?? []) as Array<Record<string, unknown>>);
+  }
   const claimsCountByCampaignId = new Map<string, number>();
-  if (!claimsRes.error && claimsRes.data) {
-    (claimsRes.data as Array<{ campaign_id: string; status: string }>).forEach((claim) => {
+  const pendingClaimsCountByCampaignId = new Map<string, number>();
+  const now = Date.now();
+  ((claimsRows ?? []) as Array<{
+    campaign_id: string;
+    status: string;
+    pending_expires_at?: string | null;
+  }>).forEach((claim) => {
+    if (claim.status === "issued" || claim.status === "redeemed") {
       claimsCountByCampaignId.set(
         claim.campaign_id,
         (claimsCountByCampaignId.get(claim.campaign_id) ?? 0) + 1,
       );
-    });
-  }
+    } else if (
+      claim.status === "pending_contact" &&
+      (!claim.pending_expires_at || new Date(claim.pending_expires_at).getTime() > now)
+    ) {
+      pendingClaimsCountByCampaignId.set(
+        claim.campaign_id,
+        (pendingClaimsCountByCampaignId.get(claim.campaign_id) ?? 0) + 1,
+      );
+    }
+  });
 
   return {
     campaigns: rawCampaigns.map((campaign) => {
@@ -92,11 +118,14 @@ export async function getCampaignsByCompany(companyId: string): Promise<Campaign
 
       return {
         ...campaign,
+        contact_capture_mode: campaign.contact_capture_mode ?? "phone",
+        coupon_requires_contact: campaign.coupon_requires_contact ?? false,
         survey_id: effectiveSurveyId ?? campaign.survey_id ?? null,
         linked_survey_id: effectiveSurveyId,
         survey_title: resolvedTitle,
         reward: rewardsByCampaignId.get(campaign.id) ?? null,
         claims_count: claimsCountByCampaignId.get(campaign.id) ?? 0,
+        pending_claims_count: pendingClaimsCountByCampaignId.get(campaign.id) ?? 0,
       };
     }),
     error: null,
@@ -132,6 +161,8 @@ export async function getCampaignById(campaignId: string): Promise<CampaignResul
   return {
     campaign: {
       ...campaign,
+      contact_capture_mode: campaign.contact_capture_mode ?? "phone",
+      coupon_requires_contact: campaign.coupon_requires_contact ?? false,
       survey_title: null,
     },
     error: null,
@@ -149,6 +180,8 @@ export async function createCampaign(campaign: {
   endsAt?: string | null;
   maxClaimsTotal?: number | null;
   identityRequirement?: Campaign["identity_requirement"];
+  contactCaptureMode?: Campaign["contact_capture_mode"];
+  couponRequiresContact?: Campaign["coupon_requires_contact"];
   claimValidityDays?: number | null;
   completionMessage?: string | null;
 }) {
@@ -170,6 +203,12 @@ export async function createCampaign(campaign: {
         : {}),
       ...(campaign.identityRequirement
         ? { identity_requirement: campaign.identityRequirement }
+        : {}),
+      ...(campaign.contactCaptureMode
+        ? { contact_capture_mode: campaign.contactCaptureMode }
+        : {}),
+      ...(campaign.couponRequiresContact !== undefined
+        ? { coupon_requires_contact: campaign.couponRequiresContact }
         : {}),
       ...(campaign.claimValidityDays !== undefined
         ? { claim_validity_days: campaign.claimValidityDays }
@@ -194,6 +233,8 @@ export async function createCampaign(campaign: {
   return {
     campaign: {
       ...createdCampaign,
+      contact_capture_mode: createdCampaign.contact_capture_mode ?? "phone",
+      coupon_requires_contact: createdCampaign.coupon_requires_contact ?? false,
       survey_title: null,
     },
     error: null,
@@ -211,6 +252,8 @@ export async function updateCampaign(campaign: {
   endsAt?: string | null;
   maxClaimsTotal?: number | null;
   identityRequirement?: Campaign["identity_requirement"];
+  contactCaptureMode?: Campaign["contact_capture_mode"];
+  couponRequiresContact?: Campaign["coupon_requires_contact"];
   claimValidityDays?: number | null;
   completionMessage?: string | null;
 }) {
@@ -231,6 +274,12 @@ export async function updateCampaign(campaign: {
         : {}),
       ...(campaign.identityRequirement
         ? { identity_requirement: campaign.identityRequirement }
+        : {}),
+      ...(campaign.contactCaptureMode
+        ? { contact_capture_mode: campaign.contactCaptureMode }
+        : {}),
+      ...(campaign.couponRequiresContact !== undefined
+        ? { coupon_requires_contact: campaign.couponRequiresContact }
         : {}),
       ...(campaign.claimValidityDays !== undefined
         ? { claim_validity_days: campaign.claimValidityDays }
@@ -256,6 +305,8 @@ export async function updateCampaign(campaign: {
   return {
     campaign: {
       ...updatedCampaign,
+      contact_capture_mode: updatedCampaign.contact_capture_mode ?? "phone",
+      coupon_requires_contact: updatedCampaign.coupon_requires_contact ?? false,
       survey_title: null,
     },
     error: null,
@@ -285,6 +336,8 @@ export async function archiveCampaign(campaignId: string) {
   return {
     campaign: {
       ...archivedCampaign,
+      contact_capture_mode: archivedCampaign.contact_capture_mode ?? "phone",
+      coupon_requires_contact: archivedCampaign.coupon_requires_contact ?? false,
       survey_title: null,
     },
     error: null,
@@ -302,6 +355,13 @@ export async function getCampaignStats(companyId: string) {
 
 function getFriendlyCampaignError(message: string, code?: string) {
   const normalizedMessage = message.toLowerCase();
+
+  if (
+    normalizedMessage.includes("contact_capture_mode") ||
+    normalizedMessage.includes("coupon_requires_contact")
+  ) {
+    return "A configuração de contato do cupom ainda não está ativa neste ambiente. A migration 024 precisa ser aplicada antes de salvar essa regra.";
+  }
 
   if (code === "42P01" || normalizedMessage.includes("does not exist")) {
     return "A tabela de campanhas ainda nao foi criada no Supabase. Aplique o SQL de supabase/005_campaigns.sql.";

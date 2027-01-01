@@ -14,7 +14,9 @@ import {
   UNIQUE_CODE_ALPHABET,
 } from "@/lib/campaign-issuance-utils";
 import {
+  finalizeCouponClaim,
   getFriendlySubmissionError,
+  normalizeCouponFinalizationRpcData,
   normalizeGatewayRpcData,
   submitPublicSurveyResponse,
   type SupabaseGatewayClient,
@@ -39,6 +41,8 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     ends_at: "2026-10-15T00:00:00.000Z",
     max_claims_total: null,
     identity_requirement: "none",
+    contact_capture_mode: "phone",
+    coupon_requires_contact: false,
     claim_validity_days: 15,
     completion_message: "Aqui está sua recompensa por responder!",
     created_at: "2026-09-01T00:00:00.000Z",
@@ -1042,5 +1046,99 @@ describe("submission rate-limit error", () => {
     ).toBe(
       "Muitas respostas foram enviadas em pouco tempo. Aguarde alguns minutos e tente novamente.",
     );
+  });
+});
+
+describe("pop-up de contato pelo cupom no gateway", () => {
+  it("normaliza reserva pendente e descarta código vazado no payload", () => {
+    const result = normalizeGatewayRpcData({
+      submitted: true,
+      response_id: "resp-pending",
+      reward_status: "pending_contact",
+      reward: {
+        title: "10% OFF",
+        type: "percentage",
+        value: 10,
+        code_mode: "unique",
+        code: "KOGNIS-LEAKED",
+      },
+      pending_claim: {
+        token: "token-opaco",
+        contact_capture_mode: "both",
+        coupon_requires_contact: true,
+        pending_expires_at: "2027-01-01T13:30:00.000Z",
+        reward_title: "10% OFF",
+      },
+    });
+    expect(result.reward).toBeNull();
+    expect(result.rewardStatus).toBe("pending_contact");
+    expect(result.pendingClaim).toMatchObject({
+      token: "token-opaco",
+      contactCaptureMode: "both",
+      couponRequiresContact: true,
+    });
+    expect(JSON.stringify(result)).not.toContain("KOGNIS-LEAKED");
+  });
+
+  it("finaliza com token e campos mínimos, sem reenviar a pesquisa", async () => {
+    const rpc = vi.fn(async () => ({
+      data: {
+        status: "issued",
+        response_id: "resp-1",
+        reward: {
+          title: "10% OFF",
+          type: "percentage",
+          value: 10,
+          code_mode: "unique",
+          code: "KOGNIS-ABC234",
+          issued_at: "2027-01-01T13:00:00.000Z",
+        },
+      },
+      error: null,
+    }));
+    const client: SupabaseGatewayClient = {
+      rpc,
+      from: () => ({ insert: async () => ({ error: null }) }),
+    };
+    const result = await finalizeCouponClaim(
+      {
+        token: "token-opaco",
+        action: "contact",
+        name: "",
+        whatsapp: "(85) 99999-9999",
+        email: null,
+        offersConsent: false,
+      },
+      client,
+    );
+    expect(rpc).toHaveBeenCalledWith("finalize_coupon_claim", {
+      p_claim_token: "token-opaco",
+      p_action: "contact",
+      p_name: null,
+      p_whatsapp: "(85) 99999-9999",
+      p_email: null,
+      p_offers_consent: false,
+      p_consent_text_version: "coupon-contact-v1",
+    });
+    expect(result.status).toBe("issued");
+    expect(result.reward?.code).toBe("KOGNIS-ABC234");
+  });
+
+  it("não devolve código em estados terminais sem emissão", () => {
+    for (const status of ["skipped_no_coupon", "already_claimed", "expired", "contact_conflict"]) {
+      const result = normalizeCouponFinalizationRpcData({
+        status,
+        response_id: "resp-1",
+        reward: {
+          title: "10% OFF",
+          type: "percentage",
+          value: 10,
+          code_mode: "unique",
+          code: "KOGNIS-LEAKED",
+        },
+      });
+      expect(result.reward).toBeNull();
+      expect(JSON.stringify(result)).not.toContain("KOGNIS-LEAKED");
+    }
   });
 });

@@ -5,7 +5,7 @@ export type CustomerConsents = Record<ConsentPurpose, boolean>;
 export type CustomerProfile = {
   id: string;
   company_id: string;
-  name: string;
+  name: string | null;
   whatsapp_normalized: string | null;
   email_normalized: string | null;
   source: string;

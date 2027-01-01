@@ -69,9 +69,10 @@ export default async function PublicSurveyPage({ params }: PublicSurveyPageProps
           establishmentName={survey.company_name ?? null}
           surveyTitle={survey.title}
           surveyDescription={survey.description}
+          rewardConfig={survey.reward_config ?? null}
         />
       ) : (
-        <PublicResponseForm surveyId={survey.id} />
+        <PublicResponseForm surveyId={survey.id} rewardConfig={survey.reward_config ?? null} />
       )}
     </PublicPageShell>
   );

@@ -1,3 +1,5 @@
+import type { PublicRewardConfig } from "@/types/campaign";
+
 export type LegacyResponseAnswers = {
   name: string;
   email?: string;
@@ -34,4 +36,5 @@ export type PublicSurvey = {
   company_id?: string;
   /** Nome do estabelecimento, quando disponível para exibição pública. */
   company_name?: string | null;
+  reward_config?: PublicRewardConfig | null;
 };
