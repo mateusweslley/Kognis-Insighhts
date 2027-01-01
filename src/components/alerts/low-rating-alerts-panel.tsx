@@ -73,7 +73,7 @@ export function LowRatingAlertsPanel({
       {error ? <p className="rounded-md bg-danger-soft p-4 text-sm text-danger" role="alert">{error}</p> : null}
       {!statusPersistenceAvailable ? (
         <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
-          A lista já funciona; salvar o status de recuperação depende da migration 023, ainda pendente de aplicação.
+          Você já pode acompanhar os alertas aqui e chamar o cliente no WhatsApp. O registro do status de recuperação entra em breve.
         </p>
       ) : null}
       {statusError ? <p className="rounded-md bg-danger-soft p-4 text-sm text-danger" role="alert">{statusError}</p> : null}
@@ -108,8 +108,10 @@ export function LowRatingAlertsPanel({
                 <label className="text-sm text-muted-foreground" htmlFor={`status-${alert.responseId}`}>Status</label>
                 <select
                   id={`status-${alert.responseId}`}
-                  className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-text-primary"
+                  className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-text-primary disabled:opacity-60"
                   value={alert.status}
+                  disabled={!statusPersistenceAvailable}
+                  title={statusPersistenceAvailable ? undefined : "Registro de status em breve"}
                   onChange={(event) => void changeStatus(alert, event.target.value as AlertStatus)}
                 >
                   {Object.entries(ALERT_STATUS_LABELS).map(([value, label]) => (

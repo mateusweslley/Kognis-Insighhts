@@ -289,7 +289,7 @@ function getFriendlyCompanyError(message: string, code?: string) {
   }
 
   if (normalizedMessage.includes("failed to fetch") || normalizedMessage.includes("network")) {
-    return "Não foi possível conectar ao Supabase. Verifique sua conexão e tente novamente.";
+    return "Não foi possível conectar agora. Verifique sua conexão e tente novamente.";
   }
 
   return "Não foi possível salvar a empresa agora. Tente novamente.";

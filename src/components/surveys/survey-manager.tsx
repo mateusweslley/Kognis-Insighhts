@@ -3,16 +3,12 @@
 import {
   Archive,
   CheckCircle2,
-  Edit3,
-  ExternalLink,
   ListChecks,
-  MoreVertical,
   Plus,
   QrCode,
   Save,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
@@ -491,7 +487,29 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                 embedded
               />
             ) : null}
-            {workspaceTab === "settings" ? surveyForm : null}
+            {workspaceTab === "settings" ? (
+              <div className="space-y-6">
+                {surveyForm}
+                {workspaceSurvey.status !== "archived" ? (
+                  <div className="rounded-md border border-border bg-surface-muted p-4">
+                    <p className="text-sm font-semibold text-text-primary">Encerrar pesquisa</p>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      A pesquisa deixa de aceitar novas respostas. As respostas já coletadas continuam disponíveis.
+                    </p>
+                    <Button
+                      className="mt-3"
+                      type="button"
+                      variant="secondary"
+                      onClick={() => archiveSurvey(workspaceSurvey)}
+                      disabled={isLoading}
+                    >
+                      <Archive className="h-4 w-4" />
+                      Encerrar pesquisa
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </FocusedPanel>
@@ -518,11 +536,13 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                       {surveyStatusLabels[survey.status]}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 max-w-3xl break-words text-sm leading-6 text-muted-foreground">
-                    {survey.description || "Sem descrição."}
-                  </p>
+                  {survey.description ? (
+                    <p className="mt-2 line-clamp-2 max-w-3xl break-words text-sm leading-6 text-muted-foreground">
+                      {survey.description}
+                    </p>
+                  ) : null}
                 </div>
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 md:flex md:items-center md:justify-end">
+                <div className="flex min-w-0 items-center md:justify-end">
                   <Button
                     className="w-full min-w-0 md:w-auto"
                     size="sm"
@@ -533,56 +553,6 @@ export function SurveyManager({ companyId, initialSurveys, initialError }: Surve
                     <span className="sm:hidden">Gerenciar</span>
                     <span className="hidden sm:inline">Gerenciar pesquisa</span>
                   </Button>
-                  <details className="relative">
-                    <summary className="inline-flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-md border border-border bg-surface text-text-primary shadow-subtle transition-colors hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
-                      <MoreVertical className="h-4 w-4" />
-                      <span className="sr-only">Mais ações</span>
-                    </summary>
-                    <div className="absolute right-0 z-20 mt-2 grid w-56 gap-2 rounded-md border border-border bg-surface p-2 shadow-floating">
-                      <Button
-                        className="justify-start"
-                        variant="ghost"
-                        onClick={() => openWorkspace(survey, "questions")}
-                        disabled={isLoading}
-                      >
-                        <ListChecks className="h-4 w-4" />
-                        Perguntas
-                      </Button>
-                      <Button
-                        className="justify-start"
-                        variant="ghost"
-                        onClick={() => openWorkspace(survey, "share")}
-                        disabled={isLoading}
-                      >
-                        <QrCode className="h-4 w-4" />
-                        QR Code
-                      </Button>
-                      <Button className="justify-start" variant="ghost" asChild>
-                        <Link href={`/participar/${survey.id}`} target="_blank">
-                          <ExternalLink className="h-4 w-4" />
-                          Link público
-                        </Link>
-                      </Button>
-                      <Button
-                        className="justify-start"
-                        variant="ghost"
-                        onClick={() => openWorkspace(survey, "settings")}
-                        disabled={isLoading}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                        Editar
-                      </Button>
-                      <Button
-                        className="justify-start"
-                        variant="ghost"
-                        onClick={() => archiveSurvey(survey)}
-                        disabled={isLoading || survey.status === "archived"}
-                      >
-                        <Archive className="h-4 w-4" />
-                        Encerrar
-                      </Button>
-                    </div>
-                  </details>
                 </div>
               </CardContent>
             </Card>
@@ -605,7 +575,7 @@ function getFriendlySurveyError(message: string, code?: string) {
   }
 
   if (normalizedMessage.includes("failed to fetch") || normalizedMessage.includes("network")) {
-    return "Não foi possível conectar ao Supabase. Verifique sua conexão e tente novamente.";
+    return "Não foi possível conectar agora. Verifique sua conexão e tente novamente.";
   }
 
   return "Não foi possível salvar a pesquisa agora. Tente novamente.";

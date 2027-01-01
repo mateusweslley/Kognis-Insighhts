@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,14 +33,13 @@ export function CustomerManager({ initialProfiles, acceptance, responses30d, sur
     setBusy(null);
   }
   return <div className="space-y-6">
-    <div><h1 className="text-3xl font-bold text-text-primary">Clientes</h1>
-    <p className="mt-2 text-text-secondary">Perfis criados com consentimento nesta empresa. Convites são manuais e individuais.</p></div>
+    <PageHeader title="Clientes" description="Perfis criados com consentimento nesta empresa. Convites são manuais e individuais." />
     <div className="grid gap-4 sm:grid-cols-3">
       <Metric title="Perfis" value={String(profiles.length)} detail="clientes identificados" />
       <Metric title="Aceitação (30 dias)" value={acceptance === null ? "—" : `${acceptance}%`} detail={`perfis criados por resposta (${responses30d} respostas)`} />
       <Metric title="Podem receber pesquisa" value={String(profiles.filter(p=>p.consents.surveys&&!p.opt_out_at).length)} detail="consentimento ativo" />
     </div>
-    {initialError ? <p className="rounded-md border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">{initialError}</p> : null}
+    {initialError ? <p className="rounded-md border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">{initialError}</p> : null}
     {message ? <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm">{message}</p> : null}
     <Input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="Buscar por nome, e-mail, WhatsApp ou origem" aria-label="Buscar clientes" />
     {visible.length === 0 ? <Card><CardHeader><CardTitle>Nenhum cliente encontrado</CardTitle><CardDescription>Quando alguém aceitar criar perfil ao fim da pesquisa, aparece aqui.</CardDescription></CardHeader></Card> :
@@ -52,9 +52,9 @@ export function CustomerManager({ initialProfiles, acceptance, responses30d, sur
           <Stat label="Respostas" value={profile.responsesCount}/><Stat label="Cupons" value={profile.couponsCount}/>
           <Stat label="Última" value={profile.lastResponseAt?new Date(profile.lastResponseAt).toLocaleDateString("pt-BR"):"—"}/>
         </div>
-        <p className="text-xs text-text-secondary">Origem: {profile.source === "survey_completion" ? "fim da pesquisa" : profile.source} · desde {new Date(profile.created_at).toLocaleDateString("pt-BR")}</p>
+        <p className="text-xs text-text-secondary">Origem: {customerSourceLabel(profile.source)} · desde {new Date(profile.created_at).toLocaleDateString("pt-BR")}</p>
         <div className="flex flex-wrap gap-2">{consentPurposes.map((purpose)=><span key={purpose} className={`rounded-full px-2.5 py-1 text-xs font-medium ${profile.consents[purpose]&&!profile.opt_out_at?"bg-success-soft text-success":"bg-surface-muted text-text-muted"}`}>{CONSENT_LABELS[purpose]}: {profile.consents[purpose]&&!profile.opt_out_at?"sim":"não"}</span>)}</div>
-        {profile.opt_out_at ? <p className="text-sm font-medium text-red-700">Saiu dos contatos em {new Date(profile.opt_out_at).toLocaleDateString("pt-BR")}.</p> :
+        {profile.opt_out_at ? <p className="text-sm font-medium text-danger">Saiu dos contatos em {new Date(profile.opt_out_at).toLocaleDateString("pt-BR")}.</p> :
         <div className="flex flex-wrap gap-2">
           {links.whatsapp ? <Button asChild variant="secondary"><a href={links.whatsapp} target="_blank" rel="noreferrer">Convidar no WhatsApp</a></Button> : null}
           {links.email ? <Button asChild variant="secondary"><a href={links.email}>Convidar por e-mail</a></Button> : null}
@@ -66,3 +66,13 @@ export function CustomerManager({ initialProfiles, acceptance, responses30d, sur
 function Metric({title,value,detail}:{title:string;value:string;detail:string}){return <Card><CardHeader><CardDescription>{title}</CardDescription><CardTitle className="text-3xl">{value}</CardTitle><CardDescription>{detail}</CardDescription></CardHeader></Card>}
 function Stat({label,value}:{label:string;value:string|number}){return <div className="rounded-md bg-surface-muted p-2"><p className="font-semibold text-text-primary">{value}</p><p className="text-xs text-text-secondary">{label}</p></div>}
 function formatWhatsapp(value:string){const local=value.slice(2);return `(${local.slice(0,2)}) ${local.slice(2,-4)}-${local.slice(-4)}`}
+
+const CUSTOMER_SOURCE_LABELS: Record<string, string> = {
+  survey_completion: "fim da pesquisa",
+  coupon_claim: "resgate de cupom",
+  manual: "cadastro manual",
+  import: "importação",
+};
+function customerSourceLabel(source: string) {
+  return CUSTOMER_SOURCE_LABELS[source] ?? "pesquisa";
+}

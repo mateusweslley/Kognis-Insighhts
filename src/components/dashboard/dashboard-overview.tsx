@@ -27,10 +27,9 @@ export function DashboardOverview({
     return (
       <div className="space-y-5">
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-        <DashboardKpiPanel initialQuery={initialPeriodQuery} />
         <EmptyState
-          title="Dashboard aguardando respostas."
-          description="Quando consumidores responderem suas pesquisas, os indicadores principais aparecerão aqui."
+          title="Comece pela sua primeira pesquisa."
+          description="Crie a pesquisa, coloque o QR Code na mesa e acompanhe aqui as primeiras respostas dos clientes."
           actionLabel="Criar primeira pesquisa"
           actionHref="/pesquisas"
         />
@@ -53,9 +52,10 @@ export function DashboardOverview({
         </CardHeader>
         <CardContent className="space-y-3">
           {latestSurveys.map((survey) => (
-            <div
+            <Link
               key={survey.id}
-              className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              href={`/respostas/${survey.id}`}
+              className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted px-4 py-3 transition-colors hover:bg-surface sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold text-text-primary">{survey.title}</p>
@@ -66,7 +66,7 @@ export function DashboardOverview({
               <span className="w-fit rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-text-secondary">
                 {surveyStatusLabels[survey.status]}
               </span>
-            </div>
+            </Link>
           ))}
         </CardContent>
       </Card>

@@ -7,6 +7,7 @@ import {
   Edit3,
   Eye,
   Gift,
+  MoreVertical,
   Pause,
   Play,
   Plus,
@@ -1235,7 +1236,7 @@ export function CampaignManager({
                     disabled={isLoading}
                   >
                     <Eye className="h-4 w-4" />
-                    {showFormPreview ? "Ocultar preview" : "Visualizar preview"}
+                    {showFormPreview ? "Ocultar pré-visualização" : "Pré-visualizar"}
                   </Button>
                 </div>
                 <Button
@@ -1338,12 +1339,7 @@ export function CampaignManager({
                     </div>
 
                     <p className="text-xs text-muted-foreground">
-                      {formatCampaignPeriod(campaign.starts_at, campaign.ends_at)} · Identidade:{" "}
-                      {identityRequirementLabels[campaign.identity_requirement ?? "none"]} ·{" "}
-                      {contactCaptureModeSummary(
-                        campaign.contact_capture_mode,
-                        campaign.coupon_requires_contact,
-                      )}
+                      {formatCampaignPeriod(campaign.starts_at, campaign.ends_at)}
                     </p>
 
                     {campaign.description ? (
@@ -1356,109 +1352,80 @@ export function CampaignManager({
                     ) : null}
                   </div>
 
-                  {/* S3.10 — Controles de Ciclo de Vida por Estado */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      className="w-full sm:w-auto"
-                      variant="secondary"
-                      onClick={() => openDetails(campaign)}
-                      disabled={isLoading}
-                    >
-                      <Ticket className="h-4 w-4" />
-                      Detalhes
-                    </Button>
-
-                    <Button
-                      className="w-full sm:w-auto"
-                      variant="secondary"
-                      onClick={() => setPreviewCampaignId(campaign.id)}
-                      disabled={isLoading}
-                    >
-                      <Eye className="h-4 w-4" />
-                      Preview
-                    </Button>
-
-                    {lifecycle.canEdit ? (
-                      <Button
-                        className="w-full sm:w-auto"
-                        variant="secondary"
-                        onClick={() => startEdit(campaign)}
-                        disabled={isLoading}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                        Editar
-                      </Button>
-                    ) : null}
-
+                  {/* Ação primária por estado + demais ações no menu */}
+                  <div className="flex items-center gap-2">
                     {lifecycle.canActivate ? (
                       <Button
-                        className="w-full sm:w-auto"
                         onClick={() =>
-                          transitionCampaignStatus(
-                            campaign,
-                            "active",
-                            "Campanha ativada com sucesso.",
-                          )
+                          transitionCampaignStatus(campaign, "active", "Campanha ativada com sucesso.")
                         }
                         disabled={isLoading}
                       >
                         <Play className="h-4 w-4" />
-                        Ativar
+                        Ativar campanha
                       </Button>
-                    ) : null}
-
-                    {lifecycle.canPause ? (
+                    ) : lifecycle.canReactivate ? (
                       <Button
-                        className="w-full sm:w-auto"
-                        variant="secondary"
                         onClick={() =>
-                          transitionCampaignStatus(
-                            campaign,
-                            "paused",
-                            "Campanha pausada.",
-                          )
-                        }
-                        disabled={isLoading}
-                      >
-                        <Pause className="h-4 w-4" />
-                        Pausar
-                      </Button>
-                    ) : null}
-
-                    {lifecycle.canReactivate ? (
-                      <Button
-                        className="w-full sm:w-auto"
-                        onClick={() =>
-                          transitionCampaignStatus(
-                            campaign,
-                            "active",
-                            "Campanha reativada com sucesso.",
-                          )
+                          transitionCampaignStatus(campaign, "active", "Campanha reativada com sucesso.")
                         }
                         disabled={isLoading}
                       >
                         <Play className="h-4 w-4" />
-                        Reativar
+                        Reativar campanha
                       </Button>
-                    ) : null}
-
-                    {lifecycle.canArchive ? (
-                      <Button
-                        className="w-full sm:w-auto"
-                        variant="secondary"
-                        onClick={() =>
-                          transitionCampaignStatus(
-                            campaign,
-                            "archived",
-                            "Campanha arquivada.",
-                          )
-                        }
-                        disabled={isLoading}
-                      >
-                        <Archive className="h-4 w-4" />
-                        Arquivar
+                    ) : (
+                      <Button onClick={() => openDetails(campaign)} disabled={isLoading}>
+                        <Ticket className="h-4 w-4" />
+                        Ver cupons emitidos
                       </Button>
-                    ) : null}
+                    )}
+                    <details className="relative">
+                      <summary className="inline-flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-md border border-border bg-surface text-text-primary shadow-subtle transition-colors hover:bg-surface-muted [&::-webkit-details-marker]:hidden">
+                        <MoreVertical className="h-4 w-4" />
+                        <span className="sr-only">Mais ações da campanha</span>
+                      </summary>
+                      <div className="absolute right-0 z-20 mt-2 grid w-56 gap-1 rounded-md border border-border bg-surface p-2 shadow-floating">
+                        {lifecycle.canActivate || lifecycle.canReactivate ? (
+                          <Button className="justify-start" variant="ghost" onClick={() => openDetails(campaign)} disabled={isLoading}>
+                            <Ticket className="h-4 w-4" />
+                            Ver cupons emitidos
+                          </Button>
+                        ) : null}
+                        <Button className="justify-start" variant="ghost" onClick={() => setPreviewCampaignId(campaign.id)} disabled={isLoading}>
+                          <Eye className="h-4 w-4" />
+                          Pré-visualizar
+                        </Button>
+                        {lifecycle.canEdit ? (
+                          <Button className="justify-start" variant="ghost" onClick={() => startEdit(campaign)} disabled={isLoading}>
+                            <Edit3 className="h-4 w-4" />
+                            Editar
+                          </Button>
+                        ) : null}
+                        {lifecycle.canPause ? (
+                          <Button
+                            className="justify-start"
+                            variant="ghost"
+                            onClick={() => transitionCampaignStatus(campaign, "paused", "Campanha pausada.")}
+                            disabled={isLoading}
+                          >
+                            <Pause className="h-4 w-4" />
+                            Pausar
+                          </Button>
+                        ) : null}
+                        {lifecycle.canArchive ? (
+                          <Button
+                            className="justify-start"
+                            variant="ghost"
+                            onClick={() => transitionCampaignStatus(campaign, "archived", "Campanha arquivada.")}
+                            disabled={isLoading}
+                          >
+                            <Archive className="h-4 w-4" />
+                            Arquivar
+                          </Button>
+                        ) : null}
+                      </div>
+                    </details>
                   </div>
                 </CardContent>
               </Card>
@@ -1554,7 +1521,7 @@ function CampaignPreviewModal({
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-            Preview Administrativo da Campanha
+            Pré-visualização da campanha
           </p>
           <CardTitle className="mt-1">{campaign.name}</CardTitle>
           <CardDescription>
@@ -1883,7 +1850,7 @@ function getFriendlyCampaignError(message: string, code?: string) {
   }
 
   if (normalizedMessage.includes("failed to fetch") || normalizedMessage.includes("network")) {
-    return "Não foi possível conectar ao Supabase. Verifique sua conexão e tente novamente.";
+    return "Não foi possível conectar agora. Verifique sua conexão e tente novamente.";
   }
 
   return "Não foi possível salvar a campanha agora. Tente novamente.";

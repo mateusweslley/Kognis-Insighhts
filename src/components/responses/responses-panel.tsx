@@ -96,9 +96,11 @@ export function ResponsesPanel({ surveys, responseCounts, error }: ResponsesPane
             <CardContent className="flex h-full flex-col gap-5 p-5">
               <div className="min-w-0">
                 <p className="max-w-full truncate text-sm font-semibold text-text-primary">{survey.title}</p>
-                <p className="mt-2 line-clamp-2 break-words text-sm leading-6 text-muted-foreground">
-                  {survey.description || "Sem descrição."}
-                </p>
+                {survey.description ? (
+                  <p className="mt-2 line-clamp-2 break-words text-sm leading-6 text-muted-foreground">
+                    {survey.description}
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className="text-3xl font-semibold text-text-primary">
